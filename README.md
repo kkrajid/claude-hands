@@ -51,6 +51,12 @@ claude plugin uninstall computer-use-linux@computer-use-linux
 5. Move the mouse to stop it. To continue, say "go on".
 6. When it is done, Claude answers in one short sentence.
 
+### Languages
+
+Speak or write in **Malayalam, English or any other language Claude knows**. Claude answers in the language you use, and you can change it at any time: ask in Malayalam and the answer comes in Malayalam.
+
+It can also type in other scripts, Malayalam included, even when your keyboard layout does not have them. The examples below are in English only to keep this page short.
+
 ### What you can use it for
 
 | Use | Say |
@@ -93,8 +99,8 @@ The plugin has no voice of its own. It depends on the voice features of Claude, 
 
 | Voice | Where | What to know |
 | --- | --- | --- |
-| **[Voice call](https://code.claude.com/docs/en/desktop#talk-to-claude-in-a-voice-call)** | Claude desktop app, Code tab: press **Talk to Claude** | You talk and Claude answers aloud. Public beta, on Pro, Max, Ultra and Team plans. |
-| **[Voice dictation](https://code.claude.com/docs/en/voice-dictation)** | Claude Code in a terminal: type `/voice`, then hold Space and speak | Your speech becomes text; the answer is written. Needs a claude.ai account. It knows a [fixed list of languages](https://code.claude.com/docs/en/voice-dictation#change-the-dictation-language) and uses English for the others. |
+| **[Voice call](https://code.claude.com/docs/en/desktop#talk-to-claude-in-a-voice-call)** | Claude desktop app, Code tab: press **Talk to Claude** | You talk and Claude answers aloud. The author uses it in Malayalam. Public beta, on Pro, Max, Ultra and Team plans. |
+| **[Voice dictation](https://code.claude.com/docs/en/voice-dictation)** | Claude Code in a terminal: type `/voice`, then hold Space and speak | Your speech becomes text; the answer is written. Needs a claude.ai account. It does not know Malayalam: it has a [fixed list of languages](https://code.claude.com/docs/en/voice-dictation#change-the-dictation-language) and uses English for the others. |
 
 Both send your voice over the internet to be understood; neither works offline. Answer permission questions on the screen, not by voice.
 

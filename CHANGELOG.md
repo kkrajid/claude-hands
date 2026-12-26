@@ -3,6 +3,11 @@
 Changes to Claude hands. The history of the project it is built on is in
 [docs/computer-use-linux-changelog.md](docs/computer-use-linux-changelog.md).
 
+## 1.0.2 - 2026-12-26
+
+- Claude is told to answer in the language the user is using, such as Malayalam or English.
+- The README says which languages work.
+
 ## 1.0.1 - 2026-12-26
 
 - Documentation in English only.

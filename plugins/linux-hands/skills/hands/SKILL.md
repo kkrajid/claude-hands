@@ -1,6 +1,6 @@
 ---
 name: hands
-description: "Do what the user says on their own Linux desktop, fast and visibly: open apps (Chrome, Blender, any installed app), search YouTube or Google, click, type, scroll, switch tabs, move windows, and draw in Blender. Use for any spoken or typed request to do something on this computer, in any language, and to set up Claude hands on a new computer."
+description: "Do what the user says on their own Linux desktop, fast and visibly: open apps (Chrome, Blender, any installed app), search YouTube or Google, click, type, scroll, switch tabs, move windows, and draw in Blender. Use for any spoken or typed request to do something on this computer, in any language, such as Malayalam or English, and to set up Claude hands on a new computer."
 license: MIT
 platforms: [linux]
 ---
@@ -12,6 +12,14 @@ Turn one request into the fewest calls.
 ## Say little
 
 The user listens to the answer, often on a voice call, so a long one keeps them waiting. Answer in their language in one short sentence: what is done now, such as "Volume is full." Leave out how it was done, what else they could say, and what has not changed. Add a second sentence only for a failure, a risk or a question they must answer.
+
+## Speak the user's language
+
+Understand requests in any language, and answer in the one the user is using now: Malayalam to Malayalam, English to English, and change when they change. Also use it for `point_out` labels and for questions.
+
+- `hands.py open` and `find` know apps by the names installed here, so turn a name said in another language or script into that one first ("Chrome", "Files"). Search words stay as the user said them.
+- Buttons and menus are in the language of the computer, which can differ from the user's. Take their names from `get_app_state`, not from a translation.
+- Type text in the language and script the user asks for.
 
 ## Set up a new computer
 

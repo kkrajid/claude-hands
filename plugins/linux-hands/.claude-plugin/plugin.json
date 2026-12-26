@@ -1,6 +1,6 @@
 {
   "name": "linux-hands",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "Lets Claude Code use the mouse and keyboard on your Linux desktop, visibly and by voice or text. Stops when you move the mouse on most desktops. A modified build of computer-use-linux by Avi Fenesh.",
   "author": {
     "name": "kkrajid",
