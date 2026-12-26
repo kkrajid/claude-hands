@@ -1,6 +1,6 @@
 ---
 name: hands
-description: "Do what the user says on their own Linux desktop, fast and visibly: open apps (Chrome, Blender, any installed app), search YouTube or Google, click, type, scroll, switch tabs, move windows, and draw in Blender. Use for any spoken or typed request to do something on this computer, in Malayalam or English, and to set up Claude hands on a new computer."
+description: "Do what the user says on their own Linux desktop, fast and visibly: open apps (Chrome, Blender, any installed app), search YouTube or Google, click, type, scroll, switch tabs, move windows, and draw in Blender. Use for any spoken or typed request to do something on this computer, in any language, and to set up Claude hands on a new computer."
 license: MIT
 platforms: [linux]
 ---
@@ -71,14 +71,14 @@ In Blender: click an empty spot of the viewport, `shift+a`, type the object's na
 
 - App fields: `type_text` with the `element_index`. It is checked by reading the field back.
 - Web pages in Firefox drop that kind of edit. Click the field, then call `type_text` with the window but no element, which uses the keyboard.
-- Malayalam and other scripts that the keyboard layout lacks: add `paste_fallback=true`.
+- Scripts that the keyboard layout lacks: add `paste_fallback=true`.
 - Leave passwords, card numbers and one-time codes to the user. Password managers are blacked out in screenshots; do not work around that.
 
 ## Check, then report
 
 An `ok` result means the input was sent. Look at the state after the last step before you say it is done. If a step failed, change the route; do not repeat the same call more than once.
 
-GNOME asks the user to press Share the first time each kind of input is used: pointer, keyboard, and keyboard with clipboard (for Malayalam paste). It remembers the answer when "Remember this selection" stays ticked. If a call reports that the remote desktop portal could not start, tell the user the window is waiting before you retry, and never press Share for them. While a permission window is open the tools refuse to send input. That is meant so.
+GNOME asks the user to press Share the first time each kind of input is used: pointer, keyboard, and keyboard with clipboard (for pasting scripts the layout lacks). It remembers the answer when "Remember this selection" stays ticked. If a call reports that the remote desktop portal could not start, tell the user the window is waiting before you retry, and never press Share for them. While a permission window is open the tools refuse to send input. That is meant so.
 
 When the user moves the mouse during a call, the tool stops and says so. That is the user taking over: do not retry. Tell them where it stopped and wait until they ask to go on. A read-only look at the state is fine before you resume.
 

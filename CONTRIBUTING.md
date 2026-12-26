@@ -1,6 +1,6 @@
 # Contributing
 
-Bug reports and changes are welcome, in Malayalam or English.
+Bug reports and changes are welcome.
 
 - **A problem:** open an [issue](https://github.com/kkrajid/claude-hands/issues) with your Linux, your desktop, what you asked and what happened. Leave private things out of screenshots.
 - **A security problem:** see [SECURITY.md](SECURITY.md).

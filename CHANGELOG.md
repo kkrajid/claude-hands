@@ -3,6 +3,10 @@
 Changes to Claude hands. The history of the project it is built on is in
 [docs/computer-use-linux-changelog.md](docs/computer-use-linux-changelog.md).
 
+## 1.0.1 - 2026-12-26
+
+- Documentation in English only.
+
 ## 1.0.0 - 2026-12-26
 
 First public version, built on computer-use-linux 0.7.77.
