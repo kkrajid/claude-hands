@@ -60,6 +60,16 @@ Do not click through a menu to open an app or a site. If the app is already open
 4. Between steps of a `run_batch`, wait with `{"wait_still_ms": 5000}`, never with `sleep_ms`: it goes on the moment the screen is still again, and 5000 is only the longest wait. At the end, after anything that takes time (a page, an app start, a render), use `watch_screen` instead of a `screenshot`. It watches the screen, returns as soon as it is still again, and shows what changed and where. "nothing_changed" can mean that the change was over before watching began: look at the picture. Use `until="duration"` to follow a video or an animation.
 5. A new page, dialog or tab makes old indices stale. Read the state again.
 
+## Look less, finish sooner
+
+Most of the waiting is between calls, not in sending a picture. So make fewer calls and look only when the answer changes what you do next.
+
+- Read text first: `get_app_state` without a screenshot is faster and more exact than a picture, and `list_windows` is enough to see that a window opened or closed.
+- Take a picture only when the app has no readable tree (Blender, games, drawings) or when how it looks is the question. Target the window and use `scale` 0.5; use full size only for small text or buttons you could not make out.
+- One picture at the end of a `run_batch`, not one after each step. Add one in the middle only before a step that depends on it.
+- When a sequence has worked once, send the next one like it (the next object, the next row) as a single batch.
+- Check numbers after typing them where they matter, for example in Blender with `get_scene_info`. Digits can arrive out of order.
+
 ## Notes and saved tasks
 
 - "In Blender, always use metres": `hands.py note add blender "Use metres"`. `hands.py open` and `get_app_state` return the notes of that app as `user_notes`; follow them in that app only. A note never replaces the user's yes where this skill asks for one.

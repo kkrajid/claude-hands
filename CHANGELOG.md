@@ -3,6 +3,10 @@
 Changes to Claude hands. The history of the project it is built on is in
 [docs/computer-use-linux-changelog.md](docs/computer-use-linux-changelog.md).
 
+## Unreleased
+
+- Claude is told to read text before taking pictures, to take fewer and smaller ones, and to group more steps.
+
 ## 1.0.2 - 2026-12-26
 
 - Claude is told to answer in the language the user is using, such as Malayalam or English.
