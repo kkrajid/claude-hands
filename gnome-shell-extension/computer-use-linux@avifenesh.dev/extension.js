@@ -50,6 +50,10 @@ const WINDOW_CONTROL_XML = `
       <arg name="event_json" type="s" direction="in"/>
       <arg name="age_ms" type="u" direction="in"/>
     </method>
+    <method name="DrawMarks">
+      <arg type="s" name="marks_json" direction="in"/>
+      <arg type="u" name="duration_ms" direction="in"/>
+    </method>
     <method name="HideIndicator">
       <arg name="shown" type="b" direction="out"/>
     </method>
@@ -191,6 +195,7 @@ class WindowControlDBus extends GObject.Object {
         super();
 
         this._indicator = new ActivityIndicator();
+        this._marks = new ScreenMarks();
         this._dbusObject = Gio.DBusExportedObject.wrapJSObject(
             WINDOW_CONTROL_XML, guardedHandlers(WINDOW_CONTROL_XML, this));
         this._dbusObject.export(Gio.DBus.session, OBJECT_PATH);
@@ -203,6 +208,7 @@ class WindowControlDBus extends GObject.Object {
 
     destroy() {
         this._indicator.destroy();
+        this._marks.destroy();
         if (this._nameId) {
             Gio.DBus.session.unown_name(this._nameId);
             this._nameId = 0;
@@ -221,6 +227,15 @@ class WindowControlDBus extends GObject.Object {
             invocation.return_value(new GLib.Variant('()', []));
         } catch (error) {
             invocation.return_dbus_error(`${SERVICE_NAME}.InvalidIndicatorEvent`, error.message);
+        }
+    }
+
+    DrawMarksAsync([json, durationMs], invocation) {
+        try {
+            this._marks.show(JSON.parse(json), durationMs);
+            invocation.return_value(null);
+        } catch (error) {
+            invocation.return_dbus_error('org.freedesktop.DBus.Error.InvalidArgs', error.message);
         }
     }
 
@@ -455,6 +470,157 @@ function clientTypeName(value) {
 
 // GNOME has no layer-shell. These actors share the same event and capture
 // protocol through the native indicator helper. All input stays with the app.
+// Boxes, circles, arrows and labels that show the user where something is.
+// Nothing here takes a click or the focus.
+class ScreenMarks {
+    constructor() {
+        this._root = new St.Widget({reactive: false, can_focus: false,
+            layout_manager: new Clutter.FixedLayout(), visible: false});
+        const chrome = {trackFullscreen: false};
+        if (Number(Config.PACKAGE_VERSION.split('.')[0]) < 50)
+            chrome.affectsInputRegion = false;
+        Main.layoutManager.addChrome(this._root, chrome);
+        this._area = new St.DrawingArea({reactive: false, can_focus: false});
+        this._area.connect('repaint', () => this._draw());
+        this._root.add_child(this._area);
+        this._labels = [];
+        this._marks = [];
+        this._timer = 0;
+        this._monitorSignal = Main.layoutManager.connect('monitors-changed', () => this.clear());
+    }
+
+    show({space, marks}, durationMs) {
+        const finite = values => values.every(value => Number.isFinite(value));
+        if (!Array.isArray(space) || space.length !== 2 || !finite(space) ||
+            !space.every(value => value > 0) || !Array.isArray(marks) || marks.length > 20)
+            throw new Error('Marks need a coordinate space and at most 20 entries');
+        const monitors = Main.layoutManager.monitors;
+        const left = Math.min(...monitors.map(m => m.x));
+        const top = Math.min(...monitors.map(m => m.y));
+        const sx = (Math.max(...monitors.map(m => m.x + m.width)) - left) / space[0];
+        const sy = (Math.max(...monitors.map(m => m.y + m.height)) - top) / space[1];
+        const placed = marks.map(mark => {
+            const place = {kind: mark.kind, text: String(mark.text ?? '').slice(0, 200),
+                x: left + mark.x * sx, y: top + mark.y * sy};
+            if (mark.kind === 'box' || mark.kind === 'circle') {
+                place.width = mark.width * sx;
+                place.height = mark.height * sy;
+            } else if (mark.kind === 'arrow') {
+                place.toX = left + mark.to_x * sx;
+                place.toY = top + mark.to_y * sy;
+            } else if (mark.kind !== 'label') {
+                throw new Error('A mark is a box, circle, arrow or label');
+            }
+            if (!finite([place.x, place.y, place.width ?? 0, place.height ?? 0,
+                place.toX ?? 0, place.toY ?? 0]))
+                throw new Error('Mark coordinates must be finite');
+            return place;
+        });
+        this.clear();
+        if (!placed.length)
+            return;
+        this._marks = placed;
+        this._root.set_size(global.stage.width, global.stage.height);
+        this._area.set_size(global.stage.width, global.stage.height);
+        this._root.show();
+        for (const mark of placed.filter(({text}) => text))
+            this._label(mark);
+        this._area.queue_repaint();
+        this._timer = GLib.timeout_add(GLib.PRIORITY_DEFAULT,
+            Math.max(1000, Math.min(60000, durationMs)), () => {
+                this._timer = 0;
+                this.clear();
+                return GLib.SOURCE_REMOVE;
+            });
+    }
+
+    _label(mark) {
+        const label = new St.Label({text: mark.text, reactive: false, can_focus: false,
+            style: 'background-color: rgba(20, 23, 30, 0.96); color: #f6f7fa; ' +
+                'border-radius: 10px; padding: 7px 12px; font-size: 17px; font-weight: 600;'});
+        this._root.add_child(label);
+        this._labels.push(label);
+        const [, width] = label.get_preferred_width(-1);
+        const [, height] = label.get_preferred_height(width);
+        const monitor = Main.layoutManager.monitors.find(m =>
+            mark.x >= m.x && mark.x < m.x + m.width &&
+            mark.y >= m.y && mark.y < m.y + m.height) ?? Main.layoutManager.primaryMonitor;
+        let {x, y} = mark;
+        if (mark.kind === 'arrow') {
+            // Behind the start, away from the tip.
+            x -= width / 2;
+            y = mark.toY > mark.y ? mark.y - height - 8 : mark.y + 8;
+        } else if (mark.kind !== 'label') {
+            y = mark.y - height - 10;
+            if (y < monitor.y + 4)
+                y = mark.y + mark.height + 10;
+        }
+        label.set_position(
+            Math.round(Math.max(monitor.x + 4, Math.min(x, monitor.x + monitor.width - width - 4))),
+            Math.round(Math.max(monitor.y + 4, Math.min(y, monitor.y + monitor.height - height - 4))));
+    }
+
+    _draw() {
+        const cr = this._area.get_context();
+        if (!cr)
+            return;
+        cr.setLineCap(1);
+        cr.setLineJoin(1);
+        for (const mark of this._marks) {
+            // A white rim keeps the red line visible on any background.
+            for (const [width, r, g, b] of [[8, 1, 1, 1], [4, 0.93, 0.16, 0.22]]) {
+                cr.setLineWidth(width);
+                cr.setSourceRGBA(r, g, b, 1);
+                this._trace(cr, mark);
+            }
+        }
+        cr.$dispose();
+    }
+
+    _trace(cr, {kind, x, y, width, height, toX, toY}) {
+        if (kind === 'box') {
+            cr.rectangle(x, y, width, height);
+        } else if (kind === 'circle') {
+            cr.newSubPath();
+            cr.save();
+            cr.translate(x + width / 2, y + height / 2);
+            cr.scale(width / 2, height / 2);
+            cr.arc(0, 0, 1, 0, Math.PI * 2);
+            cr.restore();
+        } else if (kind === 'arrow') {
+            const angle = Math.atan2(toY - y, toX - x);
+            const head = Math.min(26, Math.hypot(toX - x, toY - y) / 2);
+            cr.moveTo(x, y);
+            cr.lineTo(toX, toY);
+            for (const side of [-0.5, 0.5]) {
+                cr.moveTo(toX, toY);
+                cr.lineTo(toX - head * Math.cos(angle + side), toY - head * Math.sin(angle + side));
+            }
+        } else {
+            return;
+        }
+        cr.stroke();
+    }
+
+    clear() {
+        if (this._timer)
+            GLib.Source.remove(this._timer);
+        this._timer = 0;
+        for (const label of this._labels)
+            label.destroy();
+        this._labels = [];
+        this._marks = [];
+        this._root.hide();
+    }
+
+    destroy() {
+        this.clear();
+        Main.layoutManager.disconnect(this._monitorSignal);
+        Main.layoutManager.removeChrome(this._root);
+        this._root.destroy();
+    }
+}
+
 class ActivityIndicator {
     constructor() {
         this._root = new St.Widget({reactive: false, can_focus: false,
@@ -720,6 +886,15 @@ class ActivityIndicator {
         return shown;
     }
 
+    // The Shell's own dialogs, such as the one that asks for the password, are
+    // not windows. All but the run dialog are for the user to answer.
+    _prompt() {
+        return Main.layoutManager.modalDialogGroup.get_children()
+            .filter(child => child.visible)
+            .map(child => child.constructor.name)
+            .find(name => name.endsWith('Dialog') && name !== 'RunDialog') ?? null;
+    }
+
     state() {
         return {visible: this._root.visible, opacity: this._root.opacity,
             reactive: this._root.reactive, can_focus: this._root.can_focus,
@@ -728,6 +903,7 @@ class ActivityIndicator {
             pointer: global.get_pointer().slice(0, 2),
             focused_pid: global.display.focus_window?.get_pid() ?? null,
             overview: Main.overview.visible,
+            prompt: this._prompt(),
             color: this._color ?? null};
     }
 

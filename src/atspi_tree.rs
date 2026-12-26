@@ -460,7 +460,7 @@ async fn snapshot_tree_inner(
         snapshot_child_read_budgets(max_nodes);
     let roots =
         registry_children(&conn, MAX_DISCOVERY_ROOTS, &mut remaining_registry_reads).await?;
-    let selected_roots = select_roots(
+    let mut selected_roots = select_roots(
         &conn,
         roots,
         app_name_or_bundle_identifier,
@@ -469,6 +469,31 @@ async fn snapshot_tree_inner(
         &mut remaining_filter_reads,
     )
     .await;
+    let mut open_roots = Vec::with_capacity(selected_roots.roots.len());
+    let mut private = None;
+    let private_pids = crate::privacy::password_app_pids().await;
+    for root in std::mem::take(&mut selected_roots.roots) {
+        let name = match open_accessible(&conn, &root).await {
+            Ok(proxy) => proxy.name().await.unwrap_or_default(),
+            Err(_) => String::new(),
+        };
+        let owner = if private_pids.is_empty() {
+            None
+        } else {
+            object_ref_pid(DBusProxy::new(conn.connection()).await.ok().as_ref(), &root).await
+        };
+        if crate::privacy::is_password_app_name(&name)
+            || owner.is_some_and(|pid| private_pids.contains(&pid))
+        {
+            private = Some(name);
+        } else {
+            open_roots.push(root);
+        }
+    }
+    if let (true, Some(name)) = (open_roots.is_empty(), private) {
+        anyhow::bail!("{name} keeps passwords, so its contents are not read; leave it to the user");
+    }
+    selected_roots.roots = open_roots;
     let scoped = selected_roots.scoped;
     let root_pid = selected_roots.pid;
     let app_filter_matched = selected_roots.app_filter_matched;

@@ -516,6 +516,12 @@ impl ComputerUseLinux {
             }
         }
 
+        if crate::takeover::sends_input(name) {
+            if let Some(refusal) = crate::privacy::prompt_refusal().await {
+                return CallToolResult::error(vec![ContentBlock::text(refusal)]);
+            }
+        }
+
         fn parse_args<T: serde::de::DeserializeOwned>(
             name: &str,
             args: serde_json::Value,
@@ -570,6 +576,10 @@ impl ComputerUseLinux {
             },
             "screenshot" => match parse_args::<ScreenshotParams>(name, args) {
                 Ok(p) => self.screenshot(Parameters(p)).await,
+                Err(err) => err,
+            },
+            "point_out" => match parse_args::<PointOutParams>(name, args) {
+                Ok(p) => self.point_out(Parameters(p)).await,
                 Err(err) => err,
             },
             "watch_screen" => match parse_args::<WatchScreenParams>(name, args) {
@@ -1418,11 +1428,19 @@ impl ComputerUseLinux {
         {
             message.push_str(" Pass verbose=true for full diagnostics.");
         }
+        let user_notes = crate::user_files::notes_for(
+            window_context
+                .iter()
+                .flat_map(|window| [window.app_id.as_deref(), window.wm_class.as_deref()])
+                .flatten()
+                .chain(params.app_name_or_bundle_identifier.as_deref()),
+        );
         let mut output = GetAppStateOutput {
             app_name_or_bundle_identifier: params.app_name_or_bundle_identifier,
             window_context,
             window_error,
             window_permissions_hint,
+            user_notes,
             backend: "linux-atspi".to_string(),
             screenshot: screenshot.as_ref().map(|capture| ScreenshotSummary {
                 file_path: screenshot_file.clone(),
@@ -1504,6 +1522,37 @@ impl ComputerUseLinux {
         }
     }
 
+    #[tool(
+        name = "point_out",
+        description = "Show the user where something is, without clicking: draw boxes, circles, arrows and labels on their screen for a few seconds. Use it for \"where is ...\" and \"show me how\" requests. Points are screenshot capture pixels (coordinate_width x coordinate_height). Each call replaces the last drawing; an empty list clears it. GNOME only.",
+        annotations(
+            read_only_hint = true,
+            destructive_hint = false,
+            idempotent_hint = true,
+            open_world_hint = false
+        )
+    )]
+    async fn point_out(&self, Parameters(params): Parameters<PointOutParams>) -> CallToolResult {
+        match point_out(params).await {
+            Ok(message) => CallToolResult::success(vec![ContentBlock::text(message)]),
+            Err(error) => CallToolResult::error(vec![ContentBlock::text(format!("{error:#}"))]),
+        }
+    }
+
+    #[tool(
+        name = "saved_task",
+        description = "List, run or delete the tasks the user saved by name (saved with save_as in run_batch). `run` repeats the saved steps, visibly, and stops at the first one that fails; check the result with a screenshot. A saved task that sends, buys or deletes something still needs the user's yes each time.",
+        annotations(
+            read_only_hint = false,
+            destructive_hint = true,
+            idempotent_hint = false,
+            open_world_hint = true
+        )
+    )]
+    async fn saved_task(&self, Parameters(params): Parameters<SavedTaskParams>) -> CallToolResult {
+        crate::repl::saved_task(self, params.action, params.name.as_deref()).await
+    }
+
     async fn watch_screen_inner(&self, params: WatchScreenParams) -> Result<CallToolResult> {
         let until = match params.until.unwrap_or_default() {
             WatchUntil::Settled => crate::watch::Until::Settled,
@@ -1556,6 +1605,21 @@ impl ComputerUseLinux {
         });
         blocks.push(ContentBlock::text(caption.to_string()));
         Ok(CallToolResult::success(blocks))
+    }
+
+    /// Waits until the screen is still again, and says why it stopped waiting.
+    pub(crate) async fn wait_still(&self, limit_ms: u64) -> Result<String> {
+        let _pipeline = crate::screenshot_impl::screenshot_pipeline_permit().await?;
+        let ignore = self.overlay_areas().await;
+        let watched = crate::watch::watch(
+            crate::watch::Until::Settled,
+            Duration::from_millis(limit_ms),
+            Duration::from_millis(300),
+            1,
+            &ignore,
+        )
+        .await?;
+        Ok(watched.stopped_because.to_string())
     }
 
     /// Where the GNOME top bar and the activity overlay draw, in capture
@@ -5175,6 +5239,13 @@ impl ServerHandler for ComputerUseLinux {
             return Ok(CallToolResult::error(vec![ContentBlock::text(refusal)]).into());
         }
         let tool = request.name.to_string();
+        // A batch asks again before each of its steps.
+        if crate::takeover::sends_input(&tool) && !matches!(&*tool, "run_batch" | "js" | "saved_task")
+        {
+            if let Some(refusal) = crate::privacy::prompt_refusal().await {
+                return Ok(CallToolResult::error(vec![ContentBlock::text(refusal)]).into());
+            }
+        }
         let call = rmcp::handler::server::tool::ToolCallContext::new(self, request, context);
         let (response, stopped) = crate::takeover::guard(
             &tool,
@@ -6718,6 +6789,10 @@ struct GetAppStateOutput {
     window_context: Option<WindowInfo>,
     window_error: Option<String>,
     window_permissions_hint: Option<String>,
+    /// What the user wants followed in this app. Never a reason to skip a
+    /// confirmation.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    user_notes: Vec<String>,
     backend: String,
     /// Screenshot metadata; the image itself is the first `image` content block.
     screenshot: Option<ScreenshotSummary>,
@@ -6762,6 +6837,129 @@ struct GetAppStateOutput {
     #[serde(skip_serializing_if = "Option::is_none")]
     diagnostics: Option<DoctorReport>,
     message: String,
+}
+
+#[derive(Debug, Clone, Copy, Deserialize, Serialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+enum MarkKind {
+    Box,
+    Circle,
+    Arrow,
+    Label,
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize, JsonSchema)]
+struct Mark {
+    kind: MarkKind,
+    /// Left edge of a box, circle or label; where an arrow starts.
+    x: f64,
+    /// Top edge of a box, circle or label; where an arrow starts.
+    y: f64,
+    /// Width of a box or circle.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    width: Option<f64>,
+    /// Height of a box or circle.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    height: Option<f64>,
+    /// Tip of an arrow.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    to_x: Option<f64>,
+    /// Tip of an arrow.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    to_y: Option<f64>,
+    /// A few words next to the mark, in the user's language.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    text: Option<String>,
+}
+
+#[derive(Debug, Clone, Deserialize, JsonSchema)]
+struct PointOutParams {
+    /// 0 to 20 marks. An empty list clears the screen.
+    marks: Vec<Mark>,
+    /// How long they stay, 1 to 60 seconds (default 10).
+    #[serde(default)]
+    seconds: Option<f64>,
+}
+
+#[derive(Debug, Clone, Copy, Deserialize, JsonSchema, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum SavedTaskAction {
+    List,
+    Run,
+    Delete,
+}
+
+#[derive(Debug, Clone, Deserialize, JsonSchema)]
+struct SavedTaskParams {
+    action: SavedTaskAction,
+    /// The task's name, for run and delete.
+    #[serde(default)]
+    name: Option<String>,
+}
+
+fn check_marks(marks: &[Mark]) -> Result<()> {
+    if marks.len() > 20 {
+        anyhow::bail!("at most 20 marks fit in one drawing");
+    }
+    for (index, mark) in marks.iter().enumerate() {
+        let whole = |values: &[Option<f64>]| {
+            values
+                .iter()
+                .all(|value| value.is_some_and(|value| value.is_finite()))
+        };
+        let complete = match mark.kind {
+            MarkKind::Box | MarkKind::Circle => {
+                whole(&[mark.width, mark.height])
+                    && mark.width > Some(0.0)
+                    && mark.height > Some(0.0)
+            }
+            MarkKind::Arrow => whole(&[mark.to_x, mark.to_y]),
+            MarkKind::Label => mark.text.as_ref().is_some_and(|text| !text.trim().is_empty()),
+        };
+        if !complete || !whole(&[Some(mark.x), Some(mark.y)]) {
+            anyhow::bail!("mark {index} is incomplete: a box or circle needs width and height, an arrow needs to_x and to_y, a label needs text");
+        }
+        if mark.text.as_ref().is_some_and(|text| text.chars().count() > 200) {
+            anyhow::bail!("mark {index} has more than 200 characters of text");
+        }
+    }
+    Ok(())
+}
+
+async fn point_out(params: PointOutParams) -> Result<String> {
+    check_marks(&params.marks)?;
+    if !crate::indicator::is_gnome_session() {
+        anyhow::bail!("drawing on the screen works only on GNOME; tell the user in words where it is");
+    }
+    let seconds = params
+        .seconds
+        .filter(|seconds| seconds.is_finite())
+        .unwrap_or(10.0)
+        .clamp(1.0, 60.0);
+    let space = match crate::screenshot_impl::last_capture_size() {
+        Some(size) => size,
+        None => raw_capture_size()
+            .await
+            .context("the size of the screen is not known")?,
+    };
+    let json = serde_json::json!({ "space": [space.0, space.1], "marks": params.marks });
+    let connection = zbus::Connection::session().await?;
+    let proxy =
+        crate::windowing::backends::gnome::verified_extension_proxy(&connection).await?;
+    match proxy
+        .call::<_, _, ()>("DrawMarks", &(json.to_string(), (seconds * 1000.0) as u32))
+        .await
+    {
+        Ok(()) if params.marks.is_empty() => Ok("The drawing is gone.".to_string()),
+        Ok(()) => Ok(format!(
+            "The user sees {} mark(s) for {seconds} seconds.",
+            params.marks.len()
+        )),
+        Err(error) if error.to_string().contains("UnknownMethod") => anyhow::bail!(
+            "the desktop still runs the older extension; drawing works after the user logs out and in once"
+        ),
+        Err(error) => Err(error.into()),
+    }
 }
 
 #[derive(Debug, Clone, Copy, Default, Deserialize, Serialize, JsonSchema, PartialEq, Eq)]
@@ -8824,84 +9022,8 @@ impl ComputerUseLinux {
         capture_width: u32,
         capture_height: u32,
     ) -> Result<WindowCoordinateMap> {
-        // The target was resolved before this capture was taken. Umbriel's
-        // bounds depend on what the capture covers, so they are read again
-        // for the frame in hand: bounds for another capture space are never
-        // applied to it.
-        let relisted;
-        let window = if window.backend == crate::windowing::backends::umbriel::UMBRIEL_BACKEND {
-            relisted = crate::windowing::backends::umbriel::window_for_capture(
-                window,
-                capture_width,
-                capture_height,
-            )
-            .await
-            .context("could not read the target window's bounds for this capture")?;
-            &relisted
-        } else {
-            window
-        };
-        let bounds = window.bounds.as_ref().ok_or_else(|| {
-            anyhow::anyhow!(
-                "targeted screenshot requires window bounds; refusing to return the full desktop"
-            )
-        })?;
-        let logical_rect = window_crop_rect(bounds).ok_or_else(|| {
-            anyhow::anyhow!(
-                "targeted screenshot has unusable window bounds; refusing to return the full desktop"
-            )
-        })?;
-        let monitors = if window.backend == GNOME_SHELL_EXTENSION_BACKEND {
-            Some(
-                crate::windowing::backends::gnome::extension_monitor_layout()
-                    .await
-                    .map_err(|error| {
-                        anyhow::anyhow!(
-                            "GNOME targeted screenshot requires logical monitor geometry: {error:#}"
-                        )
-                    })?
-                    .into_iter()
-                    .map(|monitor| (monitor.x, monitor.y, monitor.width, monitor.height))
-                    .collect(),
-            )
-        } else if window.backend == GNOME_SHELL_INTROSPECT_BACKEND {
-            crate::windowing::backends::gnome::extension_monitor_layout()
-                .await
-                .ok()
-                .map(|monitors| {
-                    monitors
-                        .into_iter()
-                        .map(|monitor| (monitor.x, monitor.y, monitor.width, monitor.height))
-                        .collect()
-                })
-        } else if window.backend == crate::windowing::backends::cosmic::COSMIC_WAYLAND_BACKEND {
-            Some(
-                crate::cosmic_helper::monitor_layout()
-                    .await?
-                    .into_iter()
-                    .map(|monitor| (monitor.x, monitor.y, monitor.width, monitor.height))
-                    .collect(),
-            )
-        } else if window.backend == KWIN_BACKEND {
-            Some(vec![
-                crate::windowing::backends::kwin::logical_desktop_rect()
-                    .await
-                    .map_err(|error| {
-                        anyhow::anyhow!(
-                            "KWin targeted screenshot requires logical workspace geometry: {error:#}"
-                        )
-                    })?,
-            ])
-        } else {
-            None
-        };
-        let (full_capture_rect, portal_rect) = match monitors {
-            Some(monitors) => (
-                logical_window_crop_rect(bounds, &monitors, capture_width, capture_height)?,
-                Some(logical_rect),
-            ),
-            None => (logical_rect, None),
-        };
+        let (full_capture_rect, portal_rect) =
+            window_rects(window, capture_width, capture_height).await?;
         Ok(WindowCoordinateMap {
             capture_rect: clip_capture_rect(full_capture_rect, capture_width, capture_height)?,
             full_capture_rect,
@@ -14261,6 +14383,102 @@ fn map_coordinate_between_rects(
     (i64::from(target_origin) + scaled).clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32
 }
 
+type WindowRect = (i32, i32, u32, u32);
+
+/// A window's place in a capture of this size, and in the portal's logical
+/// space where the two differ. The place can reach past the capture.
+async fn window_rects(
+    window: &WindowInfo,
+    capture_width: u32,
+    capture_height: u32,
+) -> Result<(WindowRect, Option<WindowRect>)> {
+    // The target was resolved before this capture was taken. Umbriel's
+    // bounds depend on what the capture covers, so they are read again
+    // for the frame in hand: bounds for another capture space are never
+    // applied to it.
+    let relisted;
+    let window = if window.backend == crate::windowing::backends::umbriel::UMBRIEL_BACKEND {
+        relisted = crate::windowing::backends::umbriel::window_for_capture(
+            window,
+            capture_width,
+            capture_height,
+        )
+        .await
+        .context("could not read the target window's bounds for this capture")?;
+        &relisted
+    } else {
+        window
+    };
+    let bounds = window.bounds.as_ref().ok_or_else(|| {
+        anyhow::anyhow!(
+            "targeted screenshot requires window bounds; refusing to return the full desktop"
+        )
+    })?;
+    let logical_rect = window_crop_rect(bounds).ok_or_else(|| {
+        anyhow::anyhow!(
+            "targeted screenshot has unusable window bounds; refusing to return the full desktop"
+        )
+    })?;
+    let monitors = if window.backend == GNOME_SHELL_EXTENSION_BACKEND {
+        Some(
+            crate::windowing::backends::gnome::extension_monitor_layout()
+                .await
+                .map_err(|error| {
+                    anyhow::anyhow!(
+                        "GNOME targeted screenshot requires logical monitor geometry: {error:#}"
+                    )
+                })?
+                .into_iter()
+                .map(|monitor| (monitor.x, monitor.y, monitor.width, monitor.height))
+                .collect(),
+        )
+    } else if window.backend == GNOME_SHELL_INTROSPECT_BACKEND {
+        crate::windowing::backends::gnome::extension_monitor_layout()
+            .await
+            .ok()
+            .map(|monitors| {
+                monitors
+                    .into_iter()
+                    .map(|monitor| (monitor.x, monitor.y, monitor.width, monitor.height))
+                    .collect()
+            })
+    } else if window.backend == crate::windowing::backends::cosmic::COSMIC_WAYLAND_BACKEND {
+        Some(
+            crate::cosmic_helper::monitor_layout()
+                .await?
+                .into_iter()
+                .map(|monitor| (monitor.x, monitor.y, monitor.width, monitor.height))
+                .collect(),
+        )
+    } else if window.backend == KWIN_BACKEND {
+        Some(vec![
+            crate::windowing::backends::kwin::logical_desktop_rect()
+                .await
+                .map_err(|error| {
+                    anyhow::anyhow!(
+                        "KWin targeted screenshot requires logical workspace geometry: {error:#}"
+                    )
+                })?,
+        ])
+    } else {
+        None
+    };
+    Ok(match monitors {
+        Some(monitors) => (
+            logical_window_crop_rect(bounds, &monitors, capture_width, capture_height)?,
+            Some(logical_rect),
+        ),
+        None => (logical_rect, None),
+    })
+}
+
+pub(crate) async fn window_rect_in_capture(
+    window: &WindowInfo,
+    (width, height): (u32, u32),
+) -> Result<WindowRect> {
+    Ok(window_rects(window, width, height).await?.0)
+}
+
 fn logical_window_crop_rect(
     bounds: &crate::windowing::WindowBounds,
     monitors: &[(i32, i32, i32, i32)],
@@ -18721,6 +18939,7 @@ case "$*" in *"-- 5001 1301"*) echo "xdotool: test failure" >&2; exit 1 ;; esac
             window_context: None,
             window_error: None,
             window_permissions_hint: None,
+            user_notes: Vec::new(),
             backend: "linux-atspi".to_string(),
             screenshot: screenshot.map(ScreenshotSummary::from),
             screenshot_error: None,

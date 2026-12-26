@@ -38,18 +38,23 @@ pub(crate) fn repl_only_enabled(http_transport: bool) -> bool {
     !http_transport && env::var(REPL_ONLY_ENV).as_deref() == Ok("1")
 }
 
-#[derive(Debug, Clone, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Deserialize, Serialize, JsonSchema)]
 pub(crate) struct BatchStep {
     /// Name of a computer-use-linux tool to invoke (e.g. click, type_text, press_key, set_value, scroll, get_app_state, screenshot).
-    /// Omit when using `sleep_ms`.
-    #[serde(default)]
+    /// Omit when using `sleep_ms` or `wait_still_ms`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tool: Option<String>,
     /// JSON object of arguments for `tool`.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub args: Option<Value>,
     /// Pause for this many milliseconds (0 to 30000) instead of calling a tool.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sleep_ms: Option<u64>,
+    /// Go on as soon as the screen is still again after the step before, at the
+    /// latest after this many milliseconds (100 to 30000). Faster and safer
+    /// than `sleep_ms` after anything that loads.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wait_still_ms: Option<u64>,
 }
 
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
@@ -65,6 +70,12 @@ pub(crate) struct RunBatchParams {
     /// Automatically pass the latest `snapshot_id` returned by `get_app_state` or `include_tree` to subsequent element-targeted steps that omit `snapshot_id` (default true).
     #[serde(default)]
     pub auto_snapshot_id: Option<bool>,
+    /// Also keep these steps under this name when all of them succeed, for
+    /// `saved_task` to repeat. Only when the user asks to remember the task.
+    /// Steps must name elements by role, name or text, not by element_index,
+    /// window_id or pid, which change. Never save passwords or codes.
+    #[serde(default)]
+    pub save_as: Option<String>,
 }
 
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
@@ -539,6 +550,24 @@ pub(crate) async fn execute_batch(
         ))]);
     }
     let delay_ms = params.delay_ms.unwrap_or(0).min(MAX_BATCH_DELAY_MS);
+    let to_save = match params.save_as {
+        Some(name) => match repeatable(&params.steps) {
+            Ok(()) => Some((
+                name,
+                json!({
+                    "steps": params.steps,
+                    "delay_ms": delay_ms,
+                    "auto_snapshot_id": params.auto_snapshot_id,
+                }),
+            )),
+            Err(error) => {
+                return CallToolResult::error(vec![ContentBlock::text(format!(
+                    "nothing was done: {error:#}"
+                ))])
+            }
+        },
+        None => None,
+    };
     let stop_on_error = params.stop_on_error.unwrap_or(true);
     let auto_snapshot_id = params.auto_snapshot_id.unwrap_or(true);
 
@@ -567,14 +596,36 @@ pub(crate) async fn execute_batch(
             .as_deref()
             .map(str::trim)
             .is_some_and(|s| !s.is_empty());
-        if has_tool && step.sleep_ms.is_some() {
+        if let (false, None, Some(ms)) = (has_tool, step.sleep_ms, step.wait_still_ms) {
+            let waited = server.wait_still(ms.clamp(100, MAX_SLEEP_MS)).await;
+            let ok = waited.is_ok();
+            all_ok &= ok;
+            let (action, error) = match waited {
+                Ok(done) => (format!("wait_still({done})"), None),
+                Err(error) => ("wait_still".to_string(), Some(format!("{error:#}"))),
+            };
+            results.push(BatchStepSummary {
+                step: idx,
+                action,
+                ok,
+                error,
+                result: None,
+            });
+            if !ok && stop_on_error {
+                break;
+            }
+            continue;
+        }
+        if has_tool && (step.sleep_ms.is_some() || step.wait_still_ms.is_some())
+            || step.sleep_ms.is_some() && step.wait_still_ms.is_some()
+        {
             all_ok = false;
             results.push(BatchStepSummary {
                 step: idx,
                 action: "invalid".to_string(),
                 ok: false,
                 error: Some(
-                    "step cannot set both `tool` and `sleep_ms`; put `sleep_ms` in a separate step"
+                    "step cannot set both `tool` and `sleep_ms` or `wait_still_ms`; put each wait in a separate step"
                         .to_string(),
                 ),
                 result: None,
@@ -609,7 +660,7 @@ pub(crate) async fn execute_batch(
                 step: idx,
                 action: "invalid".to_string(),
                 ok: false,
-                error: Some("step must set either `tool` or `sleep_ms`".to_string()),
+                error: Some("step must set `tool`, `sleep_ms` or `wait_still_ms`".to_string()),
                 result: None,
             });
             if stop_on_error {
@@ -685,7 +736,13 @@ pub(crate) async fn execute_batch(
         blocks.push(img);
     }
 
-    let summary = json!({
+    let saved = to_save.filter(|_| all_ok).map(|(name, steps)| {
+        match crate::user_files::save_routine(&name, steps) {
+            Ok(name) => format!("saved as \"{name}\""),
+            Err(error) => format!("done, but not saved: {error:#}"),
+        }
+    });
+    let mut summary = json!({
         "ok": all_ok,
         "completed_steps": results.len(),
         "total_steps": total_steps,
@@ -693,6 +750,9 @@ pub(crate) async fn execute_batch(
         "snapshot_id": latest_snapshot_id,
         "results": results,
     });
+    if let Some(saved) = saved {
+        summary["saved"] = Value::String(saved);
+    }
     blocks.push(ContentBlock::text(summary.to_string()));
 
     let mut out = if all_ok {
@@ -702,6 +762,64 @@ pub(crate) async fn execute_batch(
     };
     out.is_error = Some(!all_ok);
     out
+}
+
+/// Whether the steps can be repeated another day.
+fn repeatable(steps: &[BatchStep]) -> anyhow::Result<()> {
+    const PASSING: [&str; 6] = [
+        "element_index",
+        "element_identifier",
+        "snapshot_id",
+        "window_id",
+        "pid",
+        "screenshot_file_path",
+    ];
+    for (index, step) in steps.iter().enumerate() {
+        let Some(args) = step.args.as_ref().and_then(Value::as_object) else {
+            continue;
+        };
+        if let Some(key) = PASSING
+            .iter()
+            .find(|key| args.get(**key).is_some_and(|value| !value.is_null()))
+        {
+            anyhow::bail!(
+                "step {index} uses {key}, which will not mean the same later; name the element by role, name or text and the window by app_id or title"
+            );
+        }
+    }
+    Ok(())
+}
+
+pub(crate) async fn saved_task(
+    server: &ComputerUseLinux,
+    action: crate::server::SavedTaskAction,
+    name: Option<&str>,
+) -> CallToolResult {
+    use crate::server::SavedTaskAction as Action;
+    let done = async {
+        let named = || name.ok_or_else(|| anyhow::anyhow!("say which task: name is missing"));
+        Ok::<_, anyhow::Error>(match action {
+            Action::List => {
+                let names: Vec<_> = crate::user_files::routines()?.into_keys().collect();
+                CallToolResult::success(vec![ContentBlock::text(
+                    json!({ "saved_tasks": names }).to_string(),
+                )])
+            }
+            Action::Delete => {
+                crate::user_files::delete_routine(named()?)?;
+                CallToolResult::success(vec![ContentBlock::text("deleted")])
+            }
+            Action::Run => {
+                let params = serde_json::from_value(crate::user_files::routine(named()?)?)
+                    .map_err(|error| anyhow::anyhow!("the saved task is not readable: {error}"))?;
+                execute_batch(server, params).await
+            }
+        })
+    }
+    .await;
+    done.unwrap_or_else(|error| {
+        CallToolResult::error(vec![ContentBlock::text(format!("{error:#}"))])
+    })
 }
 
 fn inject_snapshot_id(args: &mut Value, snapshot_id: Option<&str>) {
@@ -909,6 +1027,7 @@ mod tests {
                 delay_ms: None,
                 stop_on_error: None,
                 auto_snapshot_id: None,
+                save_as: None,
             },
         )
         .await;
@@ -921,10 +1040,12 @@ mod tests {
                     tool: Some("run_shell".to_string()),
                     args: Some(json!({"command": "echo hi"})),
                     sleep_ms: None,
+                    wait_still_ms: None,
                 }],
                 delay_ms: None,
                 stop_on_error: Some(true),
                 auto_snapshot_id: Some(true),
+                save_as: None,
             },
         )
         .await;
@@ -954,10 +1075,12 @@ mod tests {
                         tool: Some(tool.to_string()),
                         args: Some(json!({ "code": "1", "command": "true", "steps": [] })),
                         sleep_ms: None,
+                        wait_still_ms: None,
                     }],
                     delay_ms: None,
                     stop_on_error: Some(true),
                     auto_snapshot_id: Some(true),
+                    save_as: None,
                 },
             )
             .await;
@@ -1036,16 +1159,19 @@ mod tests {
                         tool: None,
                         args: None,
                         sleep_ms: Some(10),
+                        wait_still_ms: None,
                     },
                     BatchStep {
                         tool: None,
                         args: None,
                         sleep_ms: Some(10),
+                        wait_still_ms: None,
                     },
                 ],
                 delay_ms: Some(0),
                 stop_on_error: Some(true),
                 auto_snapshot_id: Some(true),
+                save_as: None,
             },
         )
         .await;
@@ -1398,16 +1524,19 @@ return {
                         tool: Some("run_shell".to_string()),
                         args: Some(json!({})),
                         sleep_ms: None,
+                        wait_still_ms: None,
                     },
                     BatchStep {
                         tool: None,
                         args: None,
                         sleep_ms: Some(5),
+                        wait_still_ms: None,
                     },
                 ],
                 delay_ms: Some(0),
                 stop_on_error: Some(true),
                 auto_snapshot_id: Some(true),
+                save_as: None,
             },
         )
         .await;
@@ -1424,16 +1553,19 @@ return {
                         tool: Some("run_shell".to_string()),
                         args: Some(json!({})),
                         sleep_ms: None,
+                        wait_still_ms: None,
                     },
                     BatchStep {
                         tool: None,
                         args: None,
                         sleep_ms: Some(5),
+                        wait_still_ms: None,
                     },
                 ],
                 delay_ms: Some(0),
                 stop_on_error: Some(false),
                 auto_snapshot_id: Some(true),
+                save_as: None,
             },
         )
         .await;
@@ -1467,10 +1599,12 @@ return {
                     tool: Some("screenshot".to_string()),
                     args: Some(json!({ "screenshot_file_path": "/tmp/should-not-write.png" })),
                     sleep_ms: None,
+                    wait_still_ms: None,
                 }],
                 delay_ms: None,
                 stop_on_error: Some(true),
                 auto_snapshot_id: Some(true),
+                save_as: None,
             },
         )
         .await;
@@ -1641,16 +1775,19 @@ const afterRegex = urls.length + (quoteRe.test("'") ? 1 : 0) + ratio;
                         tool: Some("doctor".to_string()),
                         args: Some(json!({})),
                         sleep_ms: Some(0),
+                        wait_still_ms: None,
                     },
                     BatchStep {
                         tool: None,
                         args: None,
                         sleep_ms: Some(5),
+                        wait_still_ms: None,
                     },
                 ],
                 delay_ms: Some(0),
                 stop_on_error: Some(true),
                 auto_snapshot_id: Some(true),
+                save_as: None,
             },
         )
         .await;
@@ -2264,10 +2401,12 @@ return { windowErr, errors: state.errors, hint: state.permissions_hint, cut: "a\
                     tool: Some("get_tree_page".to_string()),
                     args: Some(json!({ "query": "Total" })),
                     sleep_ms: None,
+                    wait_still_ms: None,
                 }],
                 delay_ms: None,
                 stop_on_error: Some(true),
                 auto_snapshot_id: Some(true),
+                save_as: None,
             },
         )
         .await;

@@ -9,10 +9,15 @@
   hands.py pause | play             pause or resume what is playing, at once
   hands.py next | previous          change the track
   hands.py seek SECONDS             move by so many seconds, such as -10
+  hands.py note add APP WORDS...    remember how the user wants things done in one app
+  hands.py note remove APP [NUMBER] forget one note of the app, or all of them
+  hands.py note list                show every note
 Options: --browser NAME for web, youtube and google; --dry-run.
 """
 import argparse
 import json
+import os
+import pathlib
 import re
 import sys
 from urllib.parse import quote_plus, urlsplit
@@ -102,7 +107,64 @@ def media(command, words):
     return {'ok': True, 'sent': command, 'status_before': dict(players)[targets[0]], 'title': get(targets[0], 'Metadata').get('xesam:title'), 'at_seconds': at}
 
 
+def notes_file():
+    base = os.environ.get('XDG_CONFIG_HOME') or pathlib.Path.home()/'.config'
+    return pathlib.Path(base)/'claude-hands'/'notes.json'
+
+
+def read_notes():
+    try:
+        return json.loads(notes_file().read_text())
+    except FileNotFoundError:
+        return {}
+
+
+def note_key(app):
+    # What its windows are called, without a version number at the end.
+    name = app.get_startup_wm_class() or (app.get_id() or '').removesuffix('.desktop')
+    return re.sub(r'[-_ ]v?\d[\d.]*$', '', name)
+
+
+def note(words):
+    notes = read_notes()
+    action = words[0]
+    if action == 'list':
+        return {'ok': True, 'notes': notes}
+    found = matches(words[1]) if len(words) > 1 else []
+    if not found:
+        return {'ok': False, 'error': 'no installed app matches ' + repr(' '.join(words[1:2]))}
+    key = note_key(found[0])
+    lines = notes.get(key, [])
+    if action == 'add':
+        text = ' '.join(words[2:]).strip()
+        if not text or len(text) > 500 or len(lines) >= 20:
+            return {'ok': False, 'error': 'a note has 1 to 500 letters, and an app at most 20 notes'}
+        if text not in lines:
+            lines.append(text)
+    elif action == 'remove':
+        if len(words) == 2:
+            lines = []
+        elif words[2].isdigit() and 1 <= int(words[2]) <= len(lines):
+            del lines[int(words[2]) - 1]
+        else:
+            return {'ok': False, 'error': f'{key} has {len(lines)} notes'}
+    else:
+        return {'ok': False, 'error': 'use note add, note remove or note list'}
+    notes.pop(key, None)
+    if lines:
+        notes[key] = lines
+    path = notes_file()
+    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    fresh = path.with_name(f'.notes.{os.getpid()}')
+    fresh.touch(mode=0o600)
+    fresh.write_text(json.dumps(notes, ensure_ascii=False, indent=2))
+    fresh.replace(path)
+    return {'ok': True, 'app': key, 'notes': lines}
+
+
 def run(args):
+    if args.command == 'note':
+        return note(args.words)
     if args.command in MEDIA:
         return media(args.command, args.words)
     if args.command == 'find':
@@ -111,7 +173,9 @@ def run(args):
         found = matches(args.words[0])
         if not found:
             return {'ok': False, 'error': f'no installed app matches {args.words[0]!r}'}
-        return launch(found[0], [Gio.File.new_for_commandline_arg(f).get_uri() for f in args.words[1:]], args.dry_run)
+        result = launch(found[0], [Gio.File.new_for_commandline_arg(f).get_uri() for f in args.words[1:]], args.dry_run)
+        lines = read_notes().get(note_key(found[0]))
+        return {**result, 'user_notes': lines} if lines else result
     if args.command == 'web':
         url = args.words[0] if '://' in args.words[0] else 'https://' + args.words[0]
         if urlsplit(url).scheme not in ('http', 'https'):
@@ -130,7 +194,7 @@ def run(args):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument('command', choices=('open', 'web', 'youtube', 'google', 'find', *MEDIA))
+    parser.add_argument('command', choices=('open', 'web', 'youtube', 'google', 'find', 'note', *MEDIA))
     parser.add_argument('words', nargs='*')
     parser.add_argument('--browser')
     parser.add_argument('--dry-run', action='store_true')

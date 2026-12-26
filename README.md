@@ -32,7 +32,7 @@ Clicking, right-clicking, scrolling, dragging, typing, keys and screenshots:
 - The ARM program was only started in an emulator. It was not used on a real ARM desktop.
 - KDE: typing takes about 2 seconds each time because it goes through the clipboard, and a new line at the end of the text is not the Enter key. In GTK 3 apps, delete selected text before typing over it.
 - Windows and macOS are not supported.
-- `scripts/any_desktop_test.py` is the test, for a container.
+- `scripts/any_desktop_test.py` is the test, for a container. `scripts/headless_visual_test.py` and `scripts/headless_features_test.py` test GNOME in a hidden session.
 
 ## ഇൻസ്റ്റാൾ / Install
 
@@ -66,6 +66,11 @@ This goes back to the released plugin and forgets the remembered permission. Des
 - It stops when you move the mouse, on the desktops marked above. A drag that has begun finishes first.
 - The mouse works on Sway and labwc without administrator rights, and Enter and shortcuts reach GTK 3 apps there.
 - `watch_screen` follows the screen for a while, about 2 to 5 pictures a second, and returns when it is still again. It is not live video.
+- `wait_still_ms` in a batch goes on as soon as the screen is still, instead of waiting a fixed time.
+- **സുരക്ഷ / Safety:** it refuses to click or type while the system asks you for a password or a permission, and it blacks out known password managers (KeePassXC, Bitwarden, 1Password, GNOME Secrets and others) in screenshots. Password pages inside a browser are not recognised. Where the desktop does not say where windows are (labwc), it takes no picture at all while a password manager is open.
+- **കുറിപ്പുകൾ / Notes per app:** say "in Blender, always use metres" and Claude follows it in that app only. They are in `~/.config/claude-hands/notes.json`.
+- **കാണിച്ചുതരൽ / Pointing:** ask "where is…" and it draws a circle, an arrow or a label on the screen without clicking. GNOME only.
+- **ഓർത്തുവയ്ക്കൽ / Saved tasks:** say "remember this as morning mail", then only the name. The steps, with any text that was typed, are in `~/.config/claude-hands/routines.json`; do not save a task that types a password.
 - A `claude-hands` skill with quick routes for apps, sites and searches.
 - ചെയ്യുന്നതെല്ലാം സ്ക്രീനിൽ കാണാം, മറുപടി ഒറ്റ ചെറിയ വാചകത്തിൽ. / Claude is told to do everything visibly on the screen, not by hidden commands, and to answer in one short sentence.
 - `skills/claude-hands/mic.sh on` lowers the computer's own sound in the microphone, for talking to Claude while a video plays; `mic.sh off` undoes it. It needs PipeWire, is off until you turn it on, and changes the microphone for every app. In one test the video came through at about a third of its level, so some of it can still be heard.
@@ -79,4 +84,4 @@ The original project's documentation is in [docs/computer-use-linux.md](docs/com
 
 ## Credits
 
-A modified build of [computer-use-linux](https://github.com/agent-sh/computer-use-linux) v0.7.77 by Avi Fenesh, MIT licence (see LICENSE). This is not an official release, so please do not report its problems to that project.
+A modified build of [computer-use-linux](https://github.com/agent-sh/computer-use-linux) v0.7.77 by Avi Fenesh, MIT licence (see LICENSE). The ideas for safety, notes, pointing and saved tasks come from [Freefall](https://github.com/walidboulanouar/freefall); no code was taken from it. This is not an official release, so please do not report its problems to that project.

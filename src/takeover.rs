@@ -106,6 +106,7 @@ pub(crate) fn sends_input(tool: &str) -> bool {
             | "set_value"
             | "run_batch"
             | "js"
+            | "saved_task"
     )
 }
 

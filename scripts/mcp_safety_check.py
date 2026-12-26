@@ -42,6 +42,8 @@ EXPECTED_TOOLS = {
     "perform_action",
     "set_value",
     "run_batch",
+    "point_out",
+    "saved_task",
 }
 SHELL_TOOL = "run_shell"
 COMPLETION_TOOL = "complete_interaction"
@@ -141,6 +143,7 @@ READ_ONLY_TOOLS = {
     "list_windows",
     "focused_window",
     "watch_screen",
+    "point_out",
 }
 
 DESTRUCTIVE_MUTATING_TOOLS = {
@@ -153,6 +156,7 @@ DESTRUCTIVE_MUTATING_TOOLS = {
     "run_batch",
     "js",
     SHELL_TOOL,
+    "saved_task",
 }
 
 NON_DESTRUCTIVE_MUTATING_TOOLS = EXPECTED_TOOLS - READ_ONLY_TOOLS - DESTRUCTIVE_MUTATING_TOOLS
@@ -169,6 +173,7 @@ IDEMPOTENT_TOOLS = READ_ONLY_TOOLS | {
 
 OPEN_WORLD_TOOLS = (EXPECTED_TOOLS | REPL_TOOLS | {SHELL_TOOL, COMPLETION_TOOL}) - {
     "doctor",
+    "point_out",
     "setup_accessibility",
     "setup_window_targeting",
     "reset_portal_session",

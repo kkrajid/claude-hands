@@ -7,12 +7,16 @@ DESKTOP: openbox, xfce, sway, labwc or kde. Meant for a container: it starts the
 desktop itself, without a screen, and touches no other session. For kde it also
 needs plasma-workspace, xdg-desktop-portal-kde, qt6-wayland and /dev/dri.
 """
-import json, os, pathlib, select, shutil, subprocess, sys, tempfile, threading, time
+import base64, json, os, pathlib, select, shutil, subprocess, sys, tempfile, threading, time
 
 APP = r'''
 import gi, json, sys
 gi.require_version("Gtk", "3.0")
-from gi.repository import Gtk, Gdk
+from gi.repository import Gtk, Gdk, GLib
+if len(sys.argv) > 2:
+    GLib.set_prgname(sys.argv[2]); Gdk.set_program_class(sys.argv[2])
+    css = Gtk.CssProvider(); css.load_from_data(b"* { background: #c00000; }")
+    Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), css, 800)
 log = open(sys.argv[1], "a", buffering=1)
 say = lambda **k: log.write(json.dumps(k) + "\n")
 win = Gtk.Window(title="hands-test")
@@ -200,6 +204,36 @@ def main(server, name):
         check('no false stop', not any('user moved' in t for t in clean))
     else:
         print('NOTE stopping on the user\'s mouse is not checked here')
+
+    def extra(program):
+        proc = subprocess.Popen([sys.executable, str(tmp / 'app.py'), '/dev/null', program], stderr=subprocess.DEVNULL)
+        time.sleep(2)
+        return proc
+
+    def red_share():
+        from gi.repository import GdkPixbuf
+        got = rpc.call('tools/call', dict(name='screenshot', arguments={}))
+        image = next((b for b in got['content'] if b['type'] == 'image'), None)
+        if not image:
+            return None, ' '.join(b.get('text', '') for b in got['content'])
+        loader = GdkPixbuf.PixbufLoader(); loader.write(base64.b64decode(image['data'])); loader.close()
+        pix = loader.get_pixbuf(); data, step, n = pix.get_pixels(), pix.get_rowstride(), pix.get_n_channels()
+        spots = [data[y * step + x * n:y * step + x * n + 3] for y in range(0, pix.get_height(), 8) for x in range(0, pix.get_width(), 8)]
+        return sum(r > 150 and g < 60 and b < 60 for r, g, b in spots) / len(spots), ''
+    proc = extra('ordinary')
+    share, why = red_share()
+    check('an ordinary window is in the picture', share and share > .3, share or why)
+    proc.terminate(); proc.wait(); time.sleep(.5)
+    proc = extra('keepassxc')
+    share, why = red_share()
+    check('a password app is not in the picture', share == 0 or 'place on the screen is not known' in why, why or share)
+    proc.terminate(); proc.wait(); time.sleep(.5)
+    proc = extra('polkit-gnome-authentication-agent-1')
+    text, ms, _ = rpc.tool('click', x=600, y=500)
+    check('no click while a permission window is open', 'asking the user for permission' in text, f'{ms} ms' if 'asking' in text else text)
+    proc.terminate(); proc.wait(); time.sleep(.5)
+    text, ms, _ = rpc.tool('click', x=600, y=500)
+    check('clicks work again afterwards', 'asking the user' not in text, f'{ms} ms')
     print('RESULT', name, 'failed: ' + ', '.join(failed) if failed else 'all passed')
     return bool(failed)
 

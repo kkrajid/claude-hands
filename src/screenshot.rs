@@ -446,7 +446,7 @@ pub async fn capture_screenshot_raw() -> Result<RawScreenshotCapture> {
     if let Ok(mut last) = LAST_CAPTURE_SIZE.lock() {
         *last = Some((capture.width, capture.height));
     }
-    Ok(capture)
+    crate::privacy::cover_password_apps(capture).await
 }
 
 async fn capture_screenshot_raw_unrecorded() -> Result<RawScreenshotCapture> {

@@ -8,8 +8,8 @@ export interface GeneratedMcpToolDefinition {
 }
 
 export const GENERATED_SERVER_VERSION = "0.7.77";
-export const GENERATED_TOOL_CATALOG_HASH = "bde72c13090a31596c8b7a14492a04abdc9d89965f49d17ec95514f7b9748a3b";
-export const GENERATED_SHELL_TOOL_CATALOG_HASH = "5d2c7d2703fbfeba711a764c28a8101d35ee066b1be03a1f267f1dbbfcd511f7";
+export const GENERATED_TOOL_CATALOG_HASH = "b960e41369ed40241fc03174413d2f86f67e0937e653660772b08f1ffc2d0f31";
+export const GENERATED_SHELL_TOOL_CATALOG_HASH = "d90f13b1238604a69b117e0819c2b31a9346bfe8ea9a5615fe5aa59dec76f780";
 export const GENERATED_MCP_TOOLS =
 [
   {
@@ -1728,6 +1728,114 @@ export const GENERATED_MCP_TOOLS =
   },
   {
     "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": true
+    },
+    "description": "Show the user where something is, without clicking: draw boxes, circles, arrows and labels on their screen for a few seconds. Use it for \"where is ...\" and \"show me how\" requests. Points are screenshot capture pixels (coordinate_width x coordinate_height). Each call replaces the last drawing; an empty list clears it. GNOME only.",
+    "inputSchema": {
+      "$defs": {
+        "Mark": {
+          "properties": {
+            "height": {
+              "description": "Height of a box or circle.",
+              "format": "double",
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "kind": {
+              "$ref": "#/$defs/MarkKind"
+            },
+            "text": {
+              "description": "A few words next to the mark, in the user's language.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "to_x": {
+              "description": "Tip of an arrow.",
+              "format": "double",
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "to_y": {
+              "description": "Tip of an arrow.",
+              "format": "double",
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "width": {
+              "description": "Width of a box or circle.",
+              "format": "double",
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "x": {
+              "description": "Left edge of a box, circle or label; where an arrow starts.",
+              "format": "double",
+              "type": "number"
+            },
+            "y": {
+              "description": "Top edge of a box, circle or label; where an arrow starts.",
+              "format": "double",
+              "type": "number"
+            }
+          },
+          "required": [
+            "kind",
+            "x",
+            "y"
+          ],
+          "type": "object"
+        },
+        "MarkKind": {
+          "enum": [
+            "box",
+            "circle",
+            "arrow",
+            "label"
+          ],
+          "type": "string"
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "marks": {
+          "description": "0 to 20 marks. An empty list clears the screen.",
+          "items": {
+            "$ref": "#/$defs/Mark"
+          },
+          "type": "array"
+        },
+        "seconds": {
+          "default": null,
+          "description": "How long they stay, 1 to 60 seconds (default 10).",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "marks"
+      ],
+      "type": "object"
+    },
+    "name": "point_out"
+  },
+  {
+    "annotations": {
       "destructiveHint": true,
       "idempotentHint": false,
       "openWorldHint": true,
@@ -2342,11 +2450,9 @@ export const GENERATED_MCP_TOOLS =
         "BatchStep": {
           "properties": {
             "args": {
-              "default": null,
               "description": "JSON object of arguments for `tool`."
             },
             "sleep_ms": {
-              "default": null,
               "description": "Pause for this many milliseconds (0 to 30000) instead of calling a tool.",
               "minimum": 0,
               "type": [
@@ -2355,10 +2461,17 @@ export const GENERATED_MCP_TOOLS =
               ]
             },
             "tool": {
-              "default": null,
-              "description": "Name of a computer-use-linux tool to invoke (e.g. click, type_text, press_key, set_value, scroll, get_app_state, screenshot).\nOmit when using `sleep_ms`.",
+              "description": "Name of a computer-use-linux tool to invoke (e.g. click, type_text, press_key, set_value, scroll, get_app_state, screenshot).\nOmit when using `sleep_ms` or `wait_still_ms`.",
               "type": [
                 "string",
+                "null"
+              ]
+            },
+            "wait_still_ms": {
+              "description": "Go on as soon as the screen is still again after the step before, at the\nlatest after this many milliseconds (100 to 30000). Faster and safer\nthan `sleep_ms` after anything that loads.",
+              "minimum": 0,
+              "type": [
+                "integer",
                 "null"
               ]
             }
@@ -2385,6 +2498,14 @@ export const GENERATED_MCP_TOOLS =
             "null"
           ]
         },
+        "save_as": {
+          "default": null,
+          "description": "Also keep these steps under this name when all of them succeed, for\n`saved_task` to repeat. Only when the user asks to remember the task.\nSteps must name elements by role, name or text, not by element_index,\nwindow_id or pid, which change. Never save passwords or codes.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "steps": {
           "description": "Ordered list of desktop steps (1 to 100) executed strictly sequentially.",
           "items": {
@@ -2407,6 +2528,46 @@ export const GENERATED_MCP_TOOLS =
       "type": "object"
     },
     "name": "run_batch"
+  },
+  {
+    "annotations": {
+      "destructiveHint": true,
+      "idempotentHint": false,
+      "openWorldHint": true,
+      "readOnlyHint": false
+    },
+    "description": "List, run or delete the tasks the user saved by name (saved with save_as in run_batch). `run` repeats the saved steps, visibly, and stops at the first one that fails; check the result with a screenshot. A saved task that sends, buys or deletes something still needs the user's yes each time.",
+    "inputSchema": {
+      "$defs": {
+        "SavedTaskAction": {
+          "enum": [
+            "list",
+            "run",
+            "delete"
+          ],
+          "type": "string"
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "action": {
+          "$ref": "#/$defs/SavedTaskAction"
+        },
+        "name": {
+          "default": null,
+          "description": "The task's name, for run and delete.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "action"
+      ],
+      "type": "object"
+    },
+    "name": "saved_task"
   },
   {
     "annotations": {
@@ -3448,6 +3609,90 @@ export const GENERATED_MCP_TOOLS =
       "type": "object"
     },
     "name": "type_text"
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": true,
+      "readOnlyHint": true
+    },
+    "description": "Watch the screen the way one watches a video: capture it several times a second, and return when something changed and where, with pictures of a few of those moments, the last one always included. Use it instead of a fixed sleep plus a screenshot after anything that takes time (a page load, an app start, a dialog, an animation): with until=\"settled\" (default) it returns as soon as the screen changed and then stayed still for settle_ms, or after 1.2 s when nothing changes at all. until=\"change\" returns at the first change; until=\"duration\" watches for the whole duration_ms. The top bar, the activity overlay and tiny changes such as a blinking caret are ignored. Areas are in screenshot capture pixels, the coordinates click takes. Sends no input. Works as a run_batch step, where only the last 2 pictures of the batch are returned.",
+    "inputSchema": {
+      "$defs": {
+        "WatchUntil": {
+          "oneOf": [
+            {
+              "const": "settled",
+              "description": "Something changed, and the screen has been still for settle_ms.",
+              "type": "string"
+            },
+            {
+              "const": "change",
+              "description": "The first change.",
+              "type": "string"
+            },
+            {
+              "const": "duration",
+              "description": "The whole duration_ms.",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "duration_ms": {
+          "default": null,
+          "description": "Longest time to watch, in milliseconds (default 5000, 100 to 30000).",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "max_images": {
+          "default": null,
+          "description": "Most pictures to return (default 3, 1 to 6). One when nothing changed.",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "scale": {
+          "default": null,
+          "description": "Size of the pictures relative to the capture (default 0.5).",
+          "format": "float",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "settle_ms": {
+          "default": null,
+          "description": "How long the screen must stay still to count as settled (default 500,\n100 to 5000).",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "until": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/WatchUntil"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "When to return (default \"settled\")."
+        }
+      },
+      "type": "object"
+    },
+    "name": "watch_screen"
   }
 ] as const satisfies readonly GeneratedMcpToolDefinition[];
 export const GENERATED_OPTIONAL_MCP_TOOLS =

@@ -235,7 +235,9 @@ app = Gtk.Application(application_id='test.Blink'); app.connect('activate', up);
             except subprocess.TimeoutExpired: p.kill()
 
 
-if sys.argv[1] == '--inner':
+if __name__ != '__main__':
+    pass
+elif sys.argv[1] == '--inner':
     inner(sys.argv[2], pathlib.Path(sys.argv[3]))
 else:
     sys.exit(outer(pathlib.Path(sys.argv[1]).resolve(), pathlib.Path(sys.argv[2]).resolve()))
