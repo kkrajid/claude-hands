@@ -6,6 +6,9 @@
   hands.py youtube WORDS...         open a YouTube search
   hands.py google WORDS...          open a Google search
   hands.py find NAME                list matching apps, open nothing
+  hands.py pause | play             pause or resume what is playing, at once
+  hands.py next | previous          change the track
+  hands.py seek SECONDS             move by so many seconds, such as -10
 Options: --browser NAME for web, youtube and google; --dry-run.
 """
 import argparse
@@ -60,7 +63,48 @@ def launch(app, uris, dry):
     return {'ok': True, 'dry_run': dry, 'app': describe(app), 'opened': uris}
 
 
+MEDIA = {'pause': 'Pause', 'play': 'Play', 'next': 'Next', 'previous': 'Previous', 'seek': 'Seek'}
+
+
+def media(command, words):
+    """Control the player through MPRIS, whatever window is in front."""
+    bus = Gio.bus_get_sync(Gio.BusType.SESSION)
+
+    def call(name, path, iface, method, args=None):
+        return bus.call_sync(name, path, iface, method, args, None, Gio.DBusCallFlags.NONE, 2000).unpack()
+
+    def get(name, prop):
+        return call(name, '/org/mpris/MediaPlayer2', 'org.freedesktop.DBus.Properties', 'Get',
+                    GLib.Variant('(ss)', ('org.mpris.MediaPlayer2.Player', prop)))[0]
+
+    names = call('org.freedesktop.DBus', '/org/freedesktop/DBus', 'org.freedesktop.DBus', 'ListNames')[0]
+    players = []
+    for name in names:
+        if name.startswith('org.mpris.MediaPlayer2.'):
+            try:
+                players.append((name, get(name, 'PlaybackStatus')))
+            except GLib.Error:
+                pass
+    if not players:
+        return {'ok': False, 'error': 'nothing that can be controlled is open'}
+    playing = [name for name, status in players if status == 'Playing']
+    # Pausing means silence, so it goes to every player, also to one whose
+    # status is late; pausing twice does nothing. The rest act on one.
+    paused = [name for name, status in players if status == 'Paused']
+    targets = (playing + paused or [players[0][0]]) if command == 'pause' else (playing or paused or [players[0][0]])[:1]
+    args = GLib.Variant('(x)', (int(float(words[0]) * 1_000_000),)) if command == 'seek' else None
+    for name in targets:
+        call(name, '/org/mpris/MediaPlayer2', 'org.mpris.MediaPlayer2.Player', MEDIA[command], args)
+    try:
+        at = round(get(targets[0], 'Position') / 1_000_000, 1)
+    except GLib.Error:
+        at = None
+    return {'ok': True, 'sent': command, 'status_before': dict(players)[targets[0]], 'title': get(targets[0], 'Metadata').get('xesam:title'), 'at_seconds': at}
+
+
 def run(args):
+    if args.command in MEDIA:
+        return media(args.command, args.words)
     if args.command == 'find':
         return {'ok': True, 'apps': [describe(app) for app in matches(' '.join(args.words))]}
     if args.command == 'open':
@@ -86,11 +130,21 @@ def run(args):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument('command', choices=('open', 'web', 'youtube', 'google', 'find'))
-    parser.add_argument('words', nargs='+')
+    parser.add_argument('command', choices=('open', 'web', 'youtube', 'google', 'find', *MEDIA))
+    parser.add_argument('words', nargs='*')
     parser.add_argument('--browser')
     parser.add_argument('--dry-run', action='store_true')
-    result = run(parser.parse_args())
+    # A seek such as -10 is a number, not an option.
+    args, extra = parser.parse_known_args()
+    if args.command == 'seek' and len(args.words + extra) == 1:
+        args.words, extra = args.words + extra, []
+        try:
+            float(args.words[0])
+        except ValueError:
+            parser.error('seek needs a number of seconds')
+    if extra or bool(args.words) != (args.command not in MEDIA or args.command == 'seek'):
+        parser.error('wrong arguments for ' + args.command)
+    result = run(args)
     print(json.dumps(result, ensure_ascii=False))
     return 0 if result['ok'] else 1
 

@@ -7,7 +7,11 @@ platforms: [linux]
 
 # Claude hands
 
-Turn one request into the fewest calls. Answer in the user's language, in a line or two.
+Turn one request into the fewest calls.
+
+## Say little
+
+The user listens to the answer, often on a voice call, so a long one keeps them waiting. Answer in their language in one short sentence: what is done now, such as "Volume is full." Leave out how it was done, what else they could say, and what has not changed. Add a second sentence only for a failure, a risk or a question they must answer.
 
 ## Pick the shortest route
 
@@ -16,10 +20,18 @@ Turn one request into the fewest calls. Answer in the user's language, in a line
 | Open an app | `python3 <this skill>/hands.py open "blender"` |
 | Open a site | `python3 <this skill>/hands.py web youtube.com --browser chrome` |
 | Search YouTube or Google | `python3 <this skill>/hands.py youtube "words" --browser chrome` |
+| Pause or resume a video | One `run_batch`: `activate_window`, then a click on the video itself |
+| Volume, brightness, Wi-Fi | Click the system menu at the right of the top bar, then drag the slider or click the button |
 | Model or draw in Blender | Visibly, as below |
 | Anything else in an app | The computer-use-linux tools, as below |
 
-Do not click through a menu for something in the first three rows. If the app is already open, use `activate_window` instead of opening it again. When `hands.py` finds no app, say so and name the closest one from `hands.py find`; AutoCAD, for one, has no Linux version. Do not install anything unasked.
+The user wants every action to be visible on the screen, never done by a command behind it. `hands.py pause`, `play`, `next`, `previous` and `seek`, `wpctl` and the like are only for reading a state, or for when the user asks for them.
+
+A pause has to land where the user said it: make it the first call, with no screenshot or message before it. A click toggles, so check afterwards that the video did stop. Speech that arrives mixed with dialogue from the video still means pause.
+
+If the user talks to you by voice and the computer's own sound gets into the microphone, `<this skill>/mic.sh on` filters it out for every app and `mic.sh off` undoes that. It changes the default microphone, so ask first.
+
+Do not click through a menu to open an app or a site. If the app is already open, use `activate_window` instead of opening it again. When `hands.py` finds no app, say so and name the closest one from `hands.py find`; AutoCAD, for one, has no Linux version. Do not install anything unasked.
 
 ## Work inside an app
 
@@ -33,7 +45,7 @@ Do not click through a menu for something in the first three rows. If the app is
 
 The user wants to see the work happen the way a person would do it. Use the real pointer and keyboard in the window they are looking at, with `delay_ms` 250 in `run_batch`, rather than changing things out of sight.
 
-Do not build with scripts unless the user asks for that. In particular, do not use `execute_blender_code` to create or change objects. If a job cannot reasonably be done by hand, say why and ask before scripting it.
+Do not build with scripts. In particular, do not use `execute_blender_code` to create or change objects. If a job cannot reasonably be done by hand, say why and ask before scripting it.
 
 In Blender: click an empty spot of the viewport, `shift+a`, type the object's name, Enter; then type transforms such as `gx4`, `gz1`, `s0.2` or `rx45`, each followed by Enter. `shift+d` then `x-2.5` and Enter duplicates. For a colour, click the object, open the material list in the Material tab, type the name, Enter. Send a whole part in one `run_batch` and check it with one screenshot or `get_scene_info`, which only reads.
 

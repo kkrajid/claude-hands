@@ -46,6 +46,8 @@ This goes back to the released plugin and forgets the GNOME permission. Desktop 
 - It stops when you move the mouse. A drag that has begun finishes first.
 - `watch_screen` follows the screen for a while, about 2 to 5 pictures a second, and returns when it is still again. It is not live video.
 - A `claude-hands` skill with quick routes for apps, sites and searches.
+- ചെയ്യുന്നതെല്ലാം സ്ക്രീനിൽ കാണാം, മറുപടി ഒറ്റ ചെറിയ വാചകത്തിൽ. / Claude is told to do everything visibly on the screen, not by hidden commands, and to answer in one short sentence.
+- `skills/claude-hands/mic.sh on` lowers the computer's own sound in the microphone, for talking to Claude while a video plays; `mic.sh off` undoes it. It needs PipeWire, is off until you turn it on, and changes the microphone for every app. In one test the video came through at about a third of its level, so some of it can still be heard.
 
 ## Build it yourself
 

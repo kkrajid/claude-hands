@@ -46,7 +46,8 @@ if [ "${1:-}" = --remove ]; then
   if [ -d "$dest/extension-backup" ]; then
     cp "$dest/extension-backup/"* "$ext/"
   fi
-  rm -f "$skill/SKILL.md" "$skill/hands.py"
+  [ ! -x "$skill/mic.sh" ] || [ ! -f "${XDG_CONFIG_HOME:-$HOME/.config}/claude-hands/plain-microphone" ] || "$skill/mic.sh" off
+  rm -f "$skill/SKILL.md" "$skill/hands.py" "$skill/mic.sh" "$skill/echo-cancel.conf"
   rmdir "$skill" 2>/dev/null || true
   rm -f "$dest/bin/computer-use-linux" "$dest/bin/computer-use-linux-indicator" "$dest/bin/computer-use-linux-cosmic"
   echo "Removed. Log out and back in, then restart Claude."
@@ -76,7 +77,7 @@ for name in computer-use-linux computer-use-linux-indicator computer-use-linux-c
   install -m 755 "$bins/$name" "$dest/bin/$name"
 done
 cp "$here/gnome-shell-extension/$uuid/extension.js" "$here/gnome-shell-extension/$uuid/metadata.json" "$ext/"
-cp "$here/skills/claude-hands/SKILL.md" "$here/skills/claude-hands/hands.py" "$skill/"
+cp "$here/skills/claude-hands/SKILL.md" "$here/skills/claude-hands/hands.py" "$here/skills/claude-hands/mic.sh" "$here/skills/claude-hands/echo-cancel.conf" "$skill/"
 if [ -f "$settings" ] && [ ! -f "$dest/settings.json.backup" ]; then
   (umask 077; cp "$settings" "$dest/settings.json.backup")
 fi
