@@ -4,7 +4,7 @@ Claude Code-ന് നിങ്ങളുടെ Linux കമ്പ്യൂട്
 
 A Claude Code plugin that lets Claude use the mouse and keyboard on your Linux desktop. You ask in your own words and watch it work.
 
-[Install](#install) · [Use](#use) · [Safety](#safety) · [Problems](#problems) · [Update and remove](#update-and-remove) · [What was tested](#tested) · [Contributing](CONTRIBUTING.md)
+[Install](#install) · [Use](#use) · [Voice](#voice) · [Safety](#safety) · [Problems](#problems) · [Update and remove](#update-and-remove) · [What was tested](#tested) · [Contributing](CONTRIBUTING.md)
 
 <a id="install"></a>
 ## ഇൻസ്റ്റാൾ / Install
@@ -88,9 +88,21 @@ Work with many small steps, such as a whole house in Blender, takes a long time.
 1. Ask: "Where do I turn on Bluetooth?"
 2. Claude draws a circle, an arrow or a label there. It does not click, and the drawing goes away by itself.
 
-**സംസാരിച്ച് ഉപയോഗിക്കൽ / By voice**
+<a id="voice"></a>
+### ശബ്ദം / Voice
 
-The plugin has no speech recognition of its own; use the voice input of the app you run Claude Code in. If a video on your computer disturbs the microphone, say "Filter the computer's own sound out of my microphone". It needs PipeWire and changes the microphone for every app; "Turn the microphone filter off" undoes it.
+ഈ പ്ലഗിന് സ്വന്തമായി ശബ്ദം ഇല്ല; Claude-ന്റെ ശബ്ദ സൗകര്യത്തെയാണ് ആശ്രയിക്കുന്നത്. ശബ്ദം ഇല്ലെങ്കിലും ടൈപ്പ് ചെയ്ത് എല്ലാം ഉപയോഗിക്കാം.
+
+The plugin has no voice of its own. It depends on the voice features of Claude, and everything also works by typing.
+
+| Voice | Where | What to know |
+| --- | --- | --- |
+| **[Voice call](https://code.claude.com/docs/en/desktop#talk-to-claude-in-a-voice-call)** | Claude desktop app, Code tab: press **Talk to Claude** | You talk and Claude answers aloud. Public beta, on Pro, Max, Ultra and Team plans. This is how the author uses it, in Malayalam. |
+| **[Voice dictation](https://code.claude.com/docs/en/voice-dictation)** | Claude Code in a terminal: type `/voice`, then hold Space and speak | Your speech becomes text; the answer is written. Needs a claude.ai account. Malayalam is not on its list of languages, so it falls back to English. |
+
+Both send your voice over the internet to be understood; neither works offline. Answer permission questions on the screen, not by voice.
+
+If a video on your computer disturbs the microphone, say "Filter the computer's own sound out of my microphone". It needs PipeWire and changes the microphone for every app; "Turn the microphone filter off" undoes it.
 
 ### നിർത്തൽ / Stopping
 
