@@ -736,12 +736,13 @@ pub(crate) async fn execute_batch(
         blocks.push(img);
     }
 
-    let saved = to_save.filter(|_| all_ok).map(|(name, steps)| {
-        match crate::user_files::save_routine(&name, steps) {
-            Ok(name) => format!("saved as \"{name}\""),
-            Err(error) => format!("done, but not saved: {error:#}"),
-        }
-    });
+    let saved =
+        to_save.filter(|_| all_ok).map(|(name, steps)| {
+            match crate::user_files::save_routine(&name, steps) {
+                Ok(name) => format!("saved as \"{name}\""),
+                Err(error) => format!("done, but not saved: {error:#}"),
+            }
+        });
     let mut summary = json!({
         "ok": all_ok,
         "completed_steps": results.len(),

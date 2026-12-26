@@ -4,7 +4,7 @@ Claude Code-ന് നിങ്ങളുടെ Linux കമ്പ്യൂട്
 
 A Claude Code plugin that lets Claude use the mouse and keyboard on your Linux desktop. You ask in your own words and watch it work.
 
-[Install](#install) · [Use](#use) · [Safety](#safety) · [Problems](#problems) · [Update and remove](#update-and-remove) · [What was tested](#tested)
+[Install](#install) · [Use](#use) · [Safety](#safety) · [Problems](#problems) · [Update and remove](#update-and-remove) · [What was tested](#tested) · [Contributing](CONTRIBUTING.md)
 
 <a id="install"></a>
 ## ഇൻസ്റ്റാൾ / Install
@@ -183,4 +183,6 @@ The original project's documentation is in [docs/computer-use-linux.md](docs/com
 
 ## Credits
 
-A modified build of [computer-use-linux](https://github.com/agent-sh/computer-use-linux) v0.7.77 by Avi Fenesh, MIT licence (see LICENSE). The ideas for safety, notes, pointing and saved tasks come from [Freefall](https://github.com/walidboulanouar/freefall); no code was taken from it. This is not an official release, so please do not report its problems to that project.
+A modified build of [computer-use-linux](https://github.com/agent-sh/computer-use-linux) v0.7.77 by Avi Fenesh, MIT licence (see LICENSE). The ideas for safety, notes, pointing and saved tasks come from [Freefall](https://github.com/walidboulanouar/freefall); no code was taken from it. This is not an official release, so please do not report its problems to that project. The licences of the included libraries are in [THIRD_PARTY_LICENSES.txt](plugins/linux-hands/THIRD_PARTY_LICENSES.txt).
+
+This is an independent project. It is not made or endorsed by Anthropic.

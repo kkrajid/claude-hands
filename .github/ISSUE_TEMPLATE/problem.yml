@@ -1,0 +1,23 @@
+name: പ്രശ്നം / Problem
+description: Something does not work
+body:
+  - type: input
+    id: system
+    attributes:
+      label: Linux and desktop
+      placeholder: Ubuntu 26.04, GNOME, Wayland
+    validations:
+      required: true
+  - type: textarea
+    id: asked
+    attributes:
+      label: നിങ്ങൾ എന്ത് പറഞ്ഞു? / What did you ask Claude to do?
+    validations:
+      required: true
+  - type: textarea
+    id: happened
+    attributes:
+      label: എന്ത് സംഭവിച്ചു? / What happened?
+      description: Leave out passwords and private things, also in screenshots.
+    validations:
+      required: true

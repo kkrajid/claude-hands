@@ -5240,7 +5240,8 @@ impl ServerHandler for ComputerUseLinux {
         }
         let tool = request.name.to_string();
         // A batch asks again before each of its steps.
-        if crate::takeover::sends_input(&tool) && !matches!(&*tool, "run_batch" | "js" | "saved_task")
+        if crate::takeover::sends_input(&tool)
+            && !matches!(&*tool, "run_batch" | "js" | "saved_task")
         {
             if let Some(refusal) = crate::privacy::prompt_refusal().await {
                 return Ok(CallToolResult::error(vec![ContentBlock::text(refusal)]).into());
@@ -6914,12 +6915,19 @@ fn check_marks(marks: &[Mark]) -> Result<()> {
                     && mark.height > Some(0.0)
             }
             MarkKind::Arrow => whole(&[mark.to_x, mark.to_y]),
-            MarkKind::Label => mark.text.as_ref().is_some_and(|text| !text.trim().is_empty()),
+            MarkKind::Label => mark
+                .text
+                .as_ref()
+                .is_some_and(|text| !text.trim().is_empty()),
         };
         if !complete || !whole(&[Some(mark.x), Some(mark.y)]) {
             anyhow::bail!("mark {index} is incomplete: a box or circle needs width and height, an arrow needs to_x and to_y, a label needs text");
         }
-        if mark.text.as_ref().is_some_and(|text| text.chars().count() > 200) {
+        if mark
+            .text
+            .as_ref()
+            .is_some_and(|text| text.chars().count() > 200)
+        {
             anyhow::bail!("mark {index} has more than 200 characters of text");
         }
     }
@@ -6929,7 +6937,9 @@ fn check_marks(marks: &[Mark]) -> Result<()> {
 async fn point_out(params: PointOutParams) -> Result<String> {
     check_marks(&params.marks)?;
     if !crate::indicator::is_gnome_session() {
-        anyhow::bail!("drawing on the screen works only on GNOME; tell the user in words where it is");
+        anyhow::bail!(
+            "drawing on the screen works only on GNOME; tell the user in words where it is"
+        );
     }
     let seconds = params
         .seconds
@@ -6944,8 +6954,7 @@ async fn point_out(params: PointOutParams) -> Result<String> {
     };
     let json = serde_json::json!({ "space": [space.0, space.1], "marks": params.marks });
     let connection = zbus::Connection::session().await?;
-    let proxy =
-        crate::windowing::backends::gnome::verified_extension_proxy(&connection).await?;
+    let proxy = crate::windowing::backends::gnome::verified_extension_proxy(&connection).await?;
     match proxy
         .call::<_, _, ()>("DrawMarks", &(json.to_string(), (seconds * 1000.0) as u32))
         .await
