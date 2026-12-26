@@ -1,20 +1,145 @@
 # Claude hands
 
-Claude Code-ന് നിങ്ങളുടെ Linux കമ്പ്യൂട്ടറിലെ മൗസും കീബോർഡും ഉപയോഗിക്കാൻ കഴിവു നൽകുന്ന ടൂൾ.
-Lets Claude Code use the mouse and keyboard on your Linux desktop, where you can watch it.
+Claude Code-ന് നിങ്ങളുടെ Linux കമ്പ്യൂട്ടറിലെ മൗസും കീബോർഡും ഉപയോഗിക്കാൻ കഴിവു നൽകുന്ന പ്ലഗിൻ. പറഞ്ഞാൽ മതി; ചെയ്യുന്നതെല്ലാം നിങ്ങൾക്ക് സ്ക്രീനിൽ കാണാം.
 
-## അറിഞ്ഞിരിക്കുക / Know this first
+A Claude Code plugin that lets Claude use the mouse and keyboard on your Linux desktop. You ask in your own words and watch it work.
 
-- ഇത് ഇൻസ്റ്റാൾ ചെയ്താൽ Claude-ന് നിങ്ങളുടെ സ്ക്രീൻ കാണാനും എല്ലാ ആപ്പിലും ക്ലിക്ക് ചെയ്യാനും ടൈപ്പ് ചെയ്യാനും കഴിയും. GNOME, KDE എന്നിവ ആദ്യ തവണ അനുമതി ചോദിക്കും; മറ്റുള്ളവ ചോദിക്കില്ല.
-- Once installed, Claude can see your screen and click and type in any app. GNOME and KDE ask you first; the other desktops do not ask at all.
-- നിർത്താൻ മൗസ് അനക്കുക (Sway, labwc എന്നിവയിൽ ഇത് പ്രവർത്തിക്കില്ല). / Move the mouse to stop it. This does not work on Sway, labwc and similar desktops: they do not tell programs where the mouse is.
+[Install](#install) · [Use](#use) · [Safety](#safety) · [Problems](#problems) · [Update and remove](#update-and-remove) · [What was tested](#tested)
 
-## വേണ്ടത് / Requirements
+<a id="install"></a>
+## ഇൻസ്റ്റാൾ / Install
 
-- Linux on a 64-bit PC (x86_64) or 64-bit ARM (aarch64). The programs need no particular distribution or version.
-- Python 3 with GObject (`python3-gi`). X11 desktops also need `xdotool`, `wmctrl` and `xprop`; Sway-like desktops need `wtype` and `grim`. The installer tells you the command if something is missing.
-- Claude Code, with your own Claude account.
+**വേണ്ടത് / You need**
 
+- Linux on a 64-bit PC (x86_64) or 64-bit ARM (aarch64). Windows and macOS are not supported.
+- [Claude Code](https://code.claude.com/docs/en/setup), signed in with your own Claude account.
+- `git`. Some desktops need a few more small programs; step 2 tells you which.
+
+**1. പ്ലഗിൻ ചേർക്കുക / Add the plugin.** Run this in a terminal:
+
+```bash
+claude plugin marketplace add kkrajid/claude-hands && claude plugin install linux-hands@linux-hands
+```
+
+**2. ഒരുക്കുക / Set it up.** Open Claude Code and say:
+
+> Set up linux hands on this computer.
+
+Claude checks your desktop. If programs are missing, it gives you the command to install them. On GNOME it also adds a small extension: save your work, log out, log in, and open Claude Code again.
+
+**3. അനുമതി കൊടുക്കുക / Allow it.** GNOME and KDE ask you the first time. On GNOME, turn on **Allow Remote Interaction**, keep **Remember this selection** ticked, and press **Share**. It asks up to three times: pointer, keyboard, and keyboard with clipboard. GNOME-ൽ **Share** നിങ്ങൾ തന്നെ അമർത്തണം; Claude അത് അമർത്തില്ല.
+
+**4. പരീക്ഷിക്കുക / Try it.**
+
+> Open the calculator and work out 7 times 6.
+
+The plugin is called `linux-hands` because Claude Code keeps names that begin with "claude-" for Anthropic's own plugins.
+
+If you already have the original `computer-use-linux` plugin, remove it, or Claude gets every tool twice:
+
+```bash
+claude plugin uninstall computer-use-linux@computer-use-linux
+```
+
+<a id="use"></a>
+## ഉപയോഗം / How to use it
+
+### ഓരോ തവണയും / Each time
+
+1. Claude Code തുറക്കുക. / Open Claude Code: type `claude` in a terminal, or use the desktop app.
+2. വേണ്ടത് സാധാരണ ഭാഷയിൽ പറയുക. / Say or type what you want in your own words, in Malayalam, English or another language Claude knows. If Claude does not use the desktop by itself, add "with linux hands".
+3. Claude Code may ask whether it may use a tool. Read what it asks, then allow it or not.
+4. സ്ക്രീനിൽ നോക്കുക. / Watch the screen, and keep your hands off the mouse while it works.
+5. നിർത്താൻ മൗസ് അനക്കുക. / Move the mouse to stop it. To continue, say "go on".
+6. When it is done, Claude answers in one short sentence.
+
+### എന്തിനെല്ലാം ഉപയോഗിക്കാം / What you can use it for
+
+| Use | മലയാളത്തിൽ | In English |
+| --- | --- | --- |
+| Open apps and sites | "കാൽക്കുലേറ്റർ തുറക്ക്" | "Open YouTube in Chrome" |
+| Videos and music | "യൂട്യൂബിൽ ഒരു പാട്ട് വെക്ക്", "പോസ് ചെയ്യ്" | "Play the latest video of this channel" |
+| Computer settings | "വോളിയം 30% ആക്ക്" | "Set the brightness to 70%" |
+| Write text | "ഈ കുറിപ്പ് ടെക്സ്റ്റ് എഡിറ്ററിൽ എഴുത്" | "Write a shopping list in the text editor" |
+| Search and read | "ഗൂഗിളിൽ നാലുകെട്ട് വീടിന്റെ പ്ലാൻ നോക്ക്" | "Look for flights to Kochi, but do not book" |
+| Draw in Blender, step by step | "ബ്ലെൻഡറിൽ ഒരു മേശ വരയ്ക്ക്" | "Make a simple table in Blender" |
+| Learn an app | "വാൾപേപ്പർ എവിടെയാ മാറ്റുന്നത്?" | "Show me where I change the wallpaper" |
+| Help when hands or eyes are busy | "ഈ പേജ് താഴേക്ക് നീക്ക്" | "Scroll down and read me the main points" |
+
+Work with many small steps, such as a whole house in Blender, takes a long time. Ask for one part at a time and look at each.
+
+### കൂടുതൽ സൗകര്യങ്ങൾ / More features
+
+**ഒരു ആപ്പിനുള്ള കുറിപ്പ് / A note for one app**
+
+1. Say: "In Blender, always use metres."
+2. Claude follows it whenever it works in Blender, and nowhere else.
+3. To see or remove notes: "Show my notes", "Forget the Blender note".
+
+**ഒരു പണി ഓർത്തുവയ്ക്കൽ / A saved task**
+
+1. Say: "Open my mail and the calendar, and remember this as morning mail."
+2. Claude does it once and saves the steps if they all worked.
+3. Next time, say only: "Morning mail."
+4. "List my saved tasks" and "Delete morning mail" also work. If an app has changed a lot, save the task again.
+
+**സ്ക്രീനിൽ കാണിച്ചുതരൽ / Pointing (GNOME only)**
+
+1. Ask: "Where do I turn on Bluetooth?"
+2. Claude draws a circle, an arrow or a label there. It does not click, and the drawing goes away by itself.
+
+**സംസാരിച്ച് ഉപയോഗിക്കൽ / By voice**
+
+The plugin has no speech recognition of its own; use the voice input of the app you run Claude Code in. If a video on your computer disturbs the microphone, say "Filter the computer's own sound out of my microphone". It needs PipeWire and changes the microphone for every app; "Turn the microphone filter off" undoes it.
+
+### നിർത്തൽ / Stopping
+
+**നിർത്താൻ മൗസ് അനക്കുക. / Move the mouse to stop it.** This does not work on Sway, labwc and similar desktops; press Esc in Claude Code there.
+
+<a id="safety"></a>
+## സുരക്ഷ / Safety
+
+ഇൻസ്റ്റാൾ ചെയ്യുന്നതിനു മുമ്പ് ഇത് വായിക്കുക. / Read this before you install it.
+
+- **Claude can see your screen and click and type in every app, as you.** Install it only if you accept that, and watch it work. GNOME and KDE ask you first; the other desktops do not ask at all.
+- **സ്ക്രീനിലുള്ളത് Anthropic-ന് പോകും. / What is on the screen goes to Anthropic.** Screenshots and window texts become part of your Claude conversation. Close private things first.
+- Claude can make mistakes, and a web page or a mail can contain text that tries to mislead it. Do not leave it alone with your bank, shop or work accounts.
+- It is told to ask before it sends, buys, deletes or publishes something, and to leave passwords and codes to you. That is an instruction to Claude, not a lock.
+- The tools refuse to click or type while a known system window asks for your password or permission, and they black out known password managers in screenshots. A password page inside a browser is not recognised.
+- Notes and saved tasks are plain files on your computer, in `~/.config/claude-hands/`. Do not save a task that types a password.
+- It comes without any warranty; see [LICENSE](LICENSE).
+
+<a id="problems"></a>
+## പ്രശ്നങ്ങൾ / Problems
+
+| Problem | Do this |
+| --- | --- |
+| Claude does not know the tools | Close Claude Code and open it again; `/mcp` should list `computer-use-linux` as connected |
+| "Something is missing", or no mouse or keyboard | Say "Set up linux hands on this computer" again |
+| GNOME: windows are not found, or drawing does not work | Log out and in once; check that **Computer Use Linux** is on in the Extensions app |
+| Nothing happens on the first click | Look for the permission window and answer it |
+| It says that you moved the mouse | That is the stop working. Say "go on" |
+
+For anything else, open an [issue](https://github.com/kkrajid/claude-hands/issues) with the name of your Linux and desktop. Do not post screenshots with private things in them.
+
+<a id="update-and-remove"></a>
+## പുതുക്കൽ, നീക്കം ചെയ്യൽ / Update and remove
+
+Update, then open Claude Code again:
+
+```bash
+claude plugin marketplace update linux-hands && claude plugin update linux-hands@linux-hands
+```
+
+Remove:
+
+```bash
+claude plugin uninstall linux-hands@linux-hands
+```
+
+Desktop accessibility and the GNOME extension stay; turn off **Computer Use Linux** in the Extensions app. The remembered permission is in `~/.local/state/computer-use-linux/` and your notes and saved tasks are in `~/.config/claude-hands/`; delete these folders if you do not want them. If you used the old `hands-install.sh`, run `./remove-old-install.sh` from this repository.
+
+<a id="tested"></a>
 ## എവിടെയെല്ലാം പരീക്ഷിച്ചു / What was tested
 
 Clicking, right-clicking, scrolling, dragging, typing, keys and screenshots:
@@ -31,32 +156,7 @@ Clicking, right-clicking, scrolling, dragging, typing, keys and screenshots:
 - The PC program was also started, without a desktop, on Fedora, Arch, openSUSE Leap 15.6, Alpine 3.20, Ubuntu 20.04 and Debian 12.
 - The ARM program was only started in an emulator. It was not used on a real ARM desktop.
 - KDE: typing takes about 2 seconds each time because it goes through the clipboard, and a new line at the end of the text is not the Enter key. In GTK 3 apps, delete selected text before typing over it.
-- Windows and macOS are not supported.
 - `scripts/any_desktop_test.py` is the test, for a container. `scripts/headless_visual_test.py` and `scripts/headless_features_test.py` test GNOME in a hidden session.
-
-## ഇൻസ്റ്റാൾ / Install
-
-It is a Claude Code plugin called **linux-hands**. (Claude Code keeps plugin names that begin with "claude-" for Anthropic.)
-
-1. ടെർമിനലിൽ ഇത് ഓടിക്കുക / Run this in a terminal:
-
-       claude plugin marketplace add kkrajid/claude-hands && claude plugin install linux-hands@linux-hands
-
-2. Claude Code തുറന്ന് പറയുക / Open Claude Code and say: **"Set up linux hands on this computer."**
-   Claude checks what your desktop needs and tells you. On GNOME it adds a small extension; save your work, then log out and in once.
-3. ആദ്യം GNOME ചോദിക്കുമ്പോൾ **Allow Remote Interaction** ഓണാക്കി **Share** അമർത്തുക; "Remember this selection" ടിക്ക് മാറ്റരുത്.
-   The first time GNOME asks, turn on **Allow Remote Interaction**, keep "Remember this selection" ticked, and press **Share**. It asks up to three times: pointer, keyboard, and keyboard with clipboard.
-4. Try: "Open the calculator and work out 7 times 6."
-
-The ready-made programs are in the plugin, so nothing has to be compiled. If you have the original `computer-use-linux` plugin, remove it first, or Claude gets every tool twice: `claude plugin uninstall computer-use-linux@computer-use-linux`. If you used the old `hands-install.sh`, run `./remove-old-install.sh` first.
-
-New version: `claude plugin marketplace update linux-hands && claude plugin update linux-hands@linux-hands`.
-
-## നീക്കം ചെയ്യൽ / Remove
-
-    claude plugin uninstall linux-hands@linux-hands
-
-Desktop accessibility and the GNOME extension "Computer Use Linux" stay; turn the extension off in the Extensions app. The remembered permission is in `~/.local/state/computer-use-linux/`; delete that folder to forget it.
 
 ## What this adds to computer-use-linux
 
