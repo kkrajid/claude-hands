@@ -1,0 +1,19 @@
+{
+  "name": "linux-hands",
+  "version": "1.0.0",
+  "description": "Lets Claude Code use the mouse and keyboard on your Linux desktop, visibly and by voice or text. Stops when you move the mouse on most desktops. A modified build of computer-use-linux by Avi Fenesh.",
+  "author": {
+    "name": "kkrajid",
+    "url": "https://github.com/kkrajid"
+  },
+  "homepage": "https://github.com/kkrajid/claude-hands",
+  "repository": "https://github.com/kkrajid/claude-hands",
+  "license": "MIT",
+  "keywords": ["linux", "computer-use", "desktop-control", "wayland", "x11", "malayalam"],
+  "mcpServers": {
+    "computer-use-linux": {
+      "command": "${CLAUDE_PLUGIN_ROOT}/programs/start.sh",
+      "args": ["mcp"]
+    }
+  }
+}

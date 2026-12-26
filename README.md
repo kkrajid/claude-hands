@@ -36,29 +36,27 @@ Clicking, right-clicking, scrolling, dragging, typing, keys and screenshots:
 
 ## ഇൻസ്റ്റാൾ / Install
 
-1. Run these in a terminal:
+It is a Claude Code plugin called **linux-hands**. (Claude Code keeps plugin names that begin with "claude-" for Anthropic.)
 
-       claude plugin marketplace add agent-sh/computer-use-linux
-       claude plugin install computer-use-linux@computer-use-linux
+1. ടെർമിനലിൽ ഇത് ഓടിക്കുക / Run this in a terminal:
 
-2. Get this repository and install it:
+       claude plugin marketplace add kkrajid/claude-hands && claude plugin install linux-hands@linux-hands
 
-       git clone https://github.com/kkrajid/claude-hands.git
-       cd claude-hands
-       ./hands-install.sh
-
-   The ready-made programs are in `bin/`, so nothing has to be compiled.
-
-3. Start Claude Code again. On GNOME, save your work, log out and log in first.
-4. ആദ്യം GNOME ചോദിക്കുമ്പോൾ **Allow Remote Interaction** ഓണാക്കി **Share** അമർത്തുക; "Remember this selection" ടിക്ക് മാറ്റരുത്.
+2. Claude Code തുറന്ന് പറയുക / Open Claude Code and say: **"Set up linux hands on this computer."**
+   Claude checks what your desktop needs and tells you. On GNOME it adds a small extension; save your work, then log out and in once.
+3. ആദ്യം GNOME ചോദിക്കുമ്പോൾ **Allow Remote Interaction** ഓണാക്കി **Share** അമർത്തുക; "Remember this selection" ടിക്ക് മാറ്റരുത്.
    The first time GNOME asks, turn on **Allow Remote Interaction**, keep "Remember this selection" ticked, and press **Share**. It asks up to three times: pointer, keyboard, and keyboard with clipboard.
-5. Try: "Open the calculator and work out 7 times 6."
+4. Try: "Open the calculator and work out 7 times 6."
+
+The ready-made programs are in the plugin, so nothing has to be compiled. If you have the original `computer-use-linux` plugin, remove it first, or Claude gets every tool twice: `claude plugin uninstall computer-use-linux@computer-use-linux`. If you used the old `hands-install.sh`, run `./remove-old-install.sh` first.
+
+New version: `claude plugin marketplace update linux-hands && claude plugin update linux-hands@linux-hands`.
 
 ## നീക്കം ചെയ്യൽ / Remove
 
-    ./hands-install.sh --remove
+    claude plugin uninstall linux-hands@linux-hands
 
-This goes back to the released plugin and forgets the remembered permission. Desktop accessibility stays on.
+Desktop accessibility and the GNOME extension "Computer Use Linux" stay; turn the extension off in the Extensions app. The remembered permission is in `~/.local/state/computer-use-linux/`; delete that folder to forget it.
 
 ## What this adds to computer-use-linux
 
@@ -71,14 +69,15 @@ This goes back to the released plugin and forgets the remembered permission. Des
 - **കുറിപ്പുകൾ / Notes per app:** say "in Blender, always use metres" and Claude follows it in that app only. They are in `~/.config/claude-hands/notes.json`.
 - **കാണിച്ചുതരൽ / Pointing:** ask "where is…" and it draws a circle, an arrow or a label on the screen without clicking. GNOME only.
 - **ഓർത്തുവയ്ക്കൽ / Saved tasks:** say "remember this as morning mail", then only the name. The steps, with any text that was typed, are in `~/.config/claude-hands/routines.json`; do not save a task that types a password.
-- A `claude-hands` skill with quick routes for apps, sites and searches.
+- A `hands` skill with quick routes for apps, sites and searches.
 - ചെയ്യുന്നതെല്ലാം സ്ക്രീനിൽ കാണാം, മറുപടി ഒറ്റ ചെറിയ വാചകത്തിൽ. / Claude is told to do everything visibly on the screen, not by hidden commands, and to answer in one short sentence.
-- `skills/claude-hands/mic.sh on` lowers the computer's own sound in the microphone, for talking to Claude while a video plays; `mic.sh off` undoes it. It needs PipeWire, is off until you turn it on, and changes the microphone for every app. In one test the video came through at about a third of its level, so some of it can still be heard.
+- `plugins/linux-hands/skills/hands/mic.sh on` lowers the computer's own sound in the microphone, for talking to Claude while a video plays; `mic.sh off` undoes it. It needs PipeWire, is off until you turn it on, and changes the microphone for every app. In one test the video came through at about a third of its level, so some of it can still be heard.
 
 ## Build it yourself
 
     cargo build --release --bins --locked
-    rm -r bin && ./hands-install.sh
+    cp target/release/computer-use-linux target/release/computer-use-linux-indicator target/release/computer-use-linux-cosmic plugins/linux-hands/programs/$(uname -m)/
+    claude plugin marketplace add "$PWD" && claude plugin install linux-hands@linux-hands
 
 The original project's documentation is in [docs/computer-use-linux.md](docs/computer-use-linux.md).
 

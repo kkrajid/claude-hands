@@ -124,7 +124,7 @@ def inner(server, out):
             return result
 
         began = time.monotonic()
-        opened = subprocess.run(['/usr/bin/python3', str(REPO/'skills/claude-hands/hands.py'), 'open', 'calculator'], capture_output=True, text=True, timeout=15)
+        opened = subprocess.run(['/usr/bin/python3', str(REPO/'plugins/linux-hands/skills/hands/hands.py'), 'open', 'calculator'], capture_output=True, text=True, timeout=15)
         while 'alculator' not in json.dumps(rpc.tool('list_windows')) and time.monotonic()-began < 10: time.sleep(.1)
         check('hands open calculator', 'alculator' in json.dumps(rpc.tool('list_windows')), f'{time.monotonic()-began:.2f}s to a window ' + opened.stdout.strip()[:120])
         time.sleep(1)

@@ -1,6 +1,6 @@
 ---
-name: claude-hands
-description: "Do what the user says on their own Linux desktop, fast and visibly: open apps (Chrome, Blender, any installed app), search YouTube or Google, click, type, scroll, switch tabs, move windows, and draw in Blender. Use for any spoken or typed request to do something on this computer, in Malayalam or English."
+name: hands
+description: "Do what the user says on their own Linux desktop, fast and visibly: open apps (Chrome, Blender, any installed app), search YouTube or Google, click, type, scroll, switch tabs, move windows, and draw in Blender. Use for any spoken or typed request to do something on this computer, in Malayalam or English, and to set up Claude hands on a new computer."
 license: MIT
 platforms: [linux]
 ---
@@ -12,6 +12,15 @@ Turn one request into the fewest calls.
 ## Say little
 
 The user listens to the answer, often on a voice call, so a long one keeps them waiting. Answer in their language in one short sentence: what is done now, such as "Volume is full." Leave out how it was done, what else they could say, and what has not changed. Add a second sentence only for a failure, a risk or a question they must answer.
+
+## Set up a new computer
+
+When the user asks to set this up, or a call fails because something is missing:
+
+1. Run `<this skill>/check.sh`. If it prints a command, give it to the user to run in their terminal and wait; it needs their password.
+2. Call `doctor`. If accessibility is off, call `setup_accessibility`. On GNOME, if windows cannot be listed, call `setup_window_targeting`: it adds a GNOME extension.
+3. If the extension was added, ask the user to save their work, log out and in, and start Claude Code again. Never log them out yourself.
+4. On GNOME and KDE, tell them before the first click that the desktop will ask for permission and that they must allow it themselves.
 
 ## Pick the shortest route
 
