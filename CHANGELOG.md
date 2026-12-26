@@ -5,6 +5,7 @@ Changes to Claude hands. The history of the project it is built on is in
 
 ## Unreleased
 
+- The activity overlay no longer announces screenshots. Clicks, typing and other actions are still shown.
 - Claude is told which way to work in every app (text, waking the app, keyboard, then pictures), to group more steps, and to wait for the screen only after something that loads.
 
 ## 1.0.2 - 2026-12-26

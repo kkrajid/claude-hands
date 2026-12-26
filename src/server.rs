@@ -1046,12 +1046,8 @@ impl ComputerUseLinux {
         &self,
         Parameters(params): Parameters<GetAppStateParams>,
     ) -> Result<CallToolResult, ErrorData> {
-        let captures = params.include_screenshot.unwrap_or(true);
-        let result = self.app_state(params).await;
-        if captures {
-            self.indicator.action("get_app_state").await;
-        }
-        result
+        // Looking at the screen is not announced on the overlay.
+        self.app_state(params).await
     }
 
     async fn app_state(&self, params: GetAppStateParams) -> Result<CallToolResult, ErrorData> {
@@ -1491,15 +1487,14 @@ impl ComputerUseLinux {
         )
     )]
     async fn screenshot(&self, Parameters(params): Parameters<ScreenshotParams>) -> CallToolResult {
-        let result = match self.capture_screenshot(params).await {
+        // Looking at the screen is not announced on the overlay.
+        match self.capture_screenshot(params).await {
             Ok(result) => result,
             Err(error) => {
                 self.diagnostics.invalidate();
                 CallToolResult::error(vec![ContentBlock::text(format!("{error:#}"))])
             }
-        };
-        self.indicator.action("screenshot").await;
-        result
+        }
     }
 
     #[tool(
