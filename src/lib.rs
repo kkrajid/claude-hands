@@ -39,6 +39,7 @@ mod watch;
 mod windowing;
 mod windows;
 mod wlr_outputs;
+mod wlr_pointer;
 mod x11_display;
 mod ydotool;
 

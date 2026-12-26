@@ -229,6 +229,11 @@ impl X11Display {
         &self.conn
     }
 
+    pub(crate) fn pointer_position(&self) -> Result<(i32, i32)> {
+        let reply = self.conn().query_pointer(self.root())?.reply()?;
+        Ok((i32::from(reply.root_x), i32::from(reply.root_y)))
+    }
+
     pub(crate) fn root(&self) -> Window {
         self.root
     }

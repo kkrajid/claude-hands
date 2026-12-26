@@ -1,7 +1,9 @@
 //! Stops the agent's input when the user moves the pointer.
 //!
-//! While an input tool runs on GNOME, the pointer position is polled through
-//! the Shell extension. A move the tool did not make itself means the user
+//! While an input tool runs, the pointer position is polled where the desktop
+//! tells it: the X server, the GNOME Shell extension, Hyprland or KWin. Other
+//! Wayland compositors do not tell it, so there the user's move goes unseen.
+//! A move the tool did not make itself means the user
 //! wants the desktop back: input not yet sent is refused, and the result says
 //! so. Input already on its way finishes, so no key or button stays down.
 
@@ -24,6 +26,8 @@ static WATCHING: AtomicBool = AtomicBool::new(false);
 static MOVED: AtomicBool = AtomicBool::new(false);
 static REFUSED: AtomicBool = AtomicBool::new(false);
 static OWN_MOVES: AtomicUsize = AtomicUsize::new(0);
+/// How many moves of its own the tool has begun.
+static BEGUN: AtomicUsize = AtomicUsize::new(0);
 static SETTLED_AT: Mutex<Option<Instant>> = Mutex::new(None);
 
 /// Held while the tool moves the pointer, or while a portal dialog needs the
@@ -32,6 +36,7 @@ pub(crate) struct OwnMove(());
 
 pub(crate) fn own_move() -> OwnMove {
     OWN_MOVES.fetch_add(1, Ordering::SeqCst);
+    BEGUN.fetch_add(1, Ordering::SeqCst);
     OwnMove(())
 }
 
@@ -104,18 +109,80 @@ pub(crate) fn sends_input(tool: &str) -> bool {
     )
 }
 
+enum PointerSource {
+    X11,
+    Gnome(zbus::Proxy<'static>),
+    Hyprland,
+    Kwin,
+}
+
+impl PointerSource {
+    async fn find() -> Result<Self> {
+        if crate::x11_display::is_native_x11_session() {
+            return Ok(Self::X11);
+        }
+        if crate::indicator::is_gnome_session() {
+            let connection = zbus::Connection::session().await?;
+            return Ok(Self::Gnome(
+                crate::windowing::backends::gnome::verified_extension_proxy(&connection).await?,
+            ));
+        }
+        let desktop = std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default();
+        let is = |name: &str| {
+            desktop
+                .split(':')
+                .any(|part| part.eq_ignore_ascii_case(name))
+        };
+        if is("hyprland") {
+            Ok(Self::Hyprland)
+        } else if is("kde") {
+            Ok(Self::Kwin)
+        } else {
+            bail!("this desktop does not tell where the pointer is")
+        }
+    }
+
+    async fn position(&self) -> Result<(i32, i32)> {
+        match self {
+            Self::X11 => {
+                crate::x11_display::with_x11_display(
+                    crate::x11_display::X11_QUERY_TIMEOUT,
+                    |display| display.pointer_position(),
+                )
+                .await?
+            }
+            Self::Gnome(proxy) => Ok(proxy.call("GetPointer", &()).await?),
+            Self::Hyprland => crate::windowing::backends::hyprland::pointer_position().await,
+            Self::Kwin => crate::windowing::backends::kwin::pointer_position().await,
+        }
+    }
+
+    /// KWin answers only through a script loaded for each question.
+    fn poll(&self) -> Duration {
+        match self {
+            Self::Kwin => POLL * 4,
+            _ => POLL,
+        }
+    }
+}
+
 async fn watch_pointer() -> Result<()> {
-    let connection = zbus::Connection::session().await?;
-    let proxy = crate::windowing::backends::gnome::verified_extension_proxy(&connection).await?;
+    let source = PointerSource::find().await?;
     let mut tracker = Tracker::default();
+    let mut seen = BEGUN.load(Ordering::SeqCst);
     loop {
         let before = own_move_in_flight();
-        let at: (i32, i32) = proxy.call("GetPointer", &()).await?;
-        if tracker.user_moved(at, before || own_move_in_flight()) {
+        let at = source.position().await?;
+        // Between two readings, a whole move of the tool's own can come and
+        // go where the desktop is slow to answer.
+        let begun = BEGUN.load(Ordering::SeqCst);
+        let own = before || own_move_in_flight() || begun != seen;
+        seen = begun;
+        if tracker.user_moved(at, own) {
             MOVED.store(true, Ordering::SeqCst);
             return Ok(());
         }
-        tokio::time::sleep(POLL).await;
+        tokio::time::sleep(source.poll()).await;
     }
 }
 
@@ -133,7 +200,6 @@ impl Drop for Watch {
 /// user moved the pointer.
 pub(crate) async fn guard<F: Future>(tool: &str, call: F) -> (F::Output, bool) {
     if !sends_input(tool)
-        || !crate::indicator::is_gnome_session()
         || std::env::var(DISABLE_ENV).is_ok_and(|value| value.trim() == "0")
         || WATCHING.swap(true, Ordering::SeqCst)
     {
@@ -141,7 +207,7 @@ pub(crate) async fn guard<F: Future>(tool: &str, call: F) -> (F::Output, bool) {
     }
     let _watch = Watch;
     tokio::pin!(call);
-    // An extension without GetPointer ends the watch, not the call.
+    // A desktop that does not tell the pointer ends the watch, not the call.
     let output = tokio::select! {
         output = &mut call => output,
         _ = watch_pointer() => call.await,

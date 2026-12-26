@@ -164,6 +164,28 @@ pub struct AbsPointer {
     last_emitted: Option<(i32, i32)>,
 }
 
+fn uinput_device(max_x: i32, max_y: i32) -> Result<VirtualDevice> {
+    // value, min, max, fuzz, flat, resolution. resolution=1 unit/px.
+    let abs_x = UinputAbsSetup::new(AbsoluteAxisCode::ABS_X, AbsInfo::new(0, 0, max_x, 0, 0, 1));
+    let abs_y = UinputAbsSetup::new(AbsoluteAxisCode::ABS_Y, AbsInfo::new(0, 0, max_y, 0, 0, 1));
+    let DeviceCapabilities {
+        keys,
+        relative_axes,
+        props,
+    } = DeviceCapabilities::new();
+
+    VirtualDevice::builder()
+        .context("uinput builder (is /dev/uinput writable?)")?
+        .name("computer-use-linux absolute pointer")
+        .with_properties(&props)?
+        .with_absolute_axis(&abs_x)?
+        .with_absolute_axis(&abs_y)?
+        .with_relative_axes(&relative_axes)?
+        .with_keys(&keys)?
+        .build()
+        .context("failed to create uinput absolute pointer device")
+}
+
 impl AbsPointer {
     /// Create the absolute pointer sized to the capture's `width`×`height`.
     /// Waits 500 ms for libinput to enumerate the device before its first event.
@@ -194,33 +216,22 @@ impl AbsPointer {
             }
             None => geometry.axis_maxima(),
         };
-        // value, min, max, fuzz, flat, resolution. resolution=1 unit/px.
-        let abs_x =
-            UinputAbsSetup::new(AbsoluteAxisCode::ABS_X, AbsInfo::new(0, 0, max_x, 0, 0, 1));
-        let abs_y =
-            UinputAbsSetup::new(AbsoluteAxisCode::ABS_Y, AbsInfo::new(0, 0, max_y, 0, 0, 1));
-        let DeviceCapabilities {
-            keys,
-            relative_axes,
-            props,
-        } = DeviceCapabilities::new();
-
-        let device = VirtualDevice::builder()
-            .context("uinput builder (is /dev/uinput writable?)")?
-            .name("computer-use-linux absolute pointer")
-            .with_properties(&props)?
-            .with_absolute_axis(&abs_x)?
-            .with_absolute_axis(&abs_y)?
-            .with_relative_axes(&relative_axes)?
-            .with_keys(&keys)?
-            .build()
-            .context("failed to create uinput absolute pointer device")?;
-
-        // Give udev/libinput time to enumerate the new device.
-        sleep(Duration::from_millis(500));
+        let device: Box<dyn PointerEvents> = match uinput_device(max_x, max_y) {
+            Ok(device) => {
+                // Give udev/libinput time to enumerate the new device.
+                sleep(Duration::from_millis(500));
+                Box::new(device)
+            }
+            // Most users may not open /dev/uinput. A wlroots-style compositor
+            // takes the same events over its own protocol.
+            Err(uinput) => Box::new(
+                crate::wlr_pointer::WlrPointer::create((max_x as u32 + 1, max_y as u32 + 1))
+                    .map_err(|wlr| anyhow!("{uinput:#}; {wlr:#}"))?,
+            ),
+        };
 
         Ok(Self {
-            device: Box::new(device),
+            device,
             geometry,
             placement,
             last_emitted: Some((0, 0)),

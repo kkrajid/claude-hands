@@ -2007,7 +2007,7 @@ impl ComputerUseLinux {
             .await
     }
 
-    /// Lazily create the uinput absolute pointer, sizing its ABS range to the
+    /// Lazily create the absolute pointer, sizing its ABS range to the
     /// full capture's pixel dimensions. This preserves the coordinate space
     /// used by click/scroll/drag, independently of logical monitor scaling.
     /// Explicit backend overrides skip this device, including a cached one.
@@ -2687,7 +2687,7 @@ impl ComputerUseLinux {
                 received,
             });
         }
-        // Preferred backend: the uinput absolute pointer. Unlike ydotool's
+        // Preferred backend: the absolute pointer. Unlike ydotool's
         // relative-only device (faked `--absolute` via pin-to-corner + relative
         // move, which acceleration + fractional scaling distort) and unlike the
         // portal (per-monitor coordinate scaling + an approval dialog), the
@@ -3832,7 +3832,7 @@ impl ComputerUseLinux {
                 .await;
             return Json(with_notes(output, notes));
         }
-        // Preferred backend: the uinput absolute pointer (accurate landing).
+        // Preferred backend: the absolute pointer (accurate landing).
         let abs_pointer_ready = match self.ensure_abs_pointer().await {
             Ok(ready) => ready,
             Err(failure) => {
@@ -3861,7 +3861,7 @@ impl ComputerUseLinux {
                         ok: true,
                         implemented: true,
                         action: "drag".to_string(),
-                        message: "Action sent through the uinput absolute pointer.".to_string(),
+                        message: "Action sent through the absolute pointer.".to_string(),
                         received,
                     },
                     notes,
@@ -4946,10 +4946,28 @@ impl ComputerUseLinux {
             let text = params.text.clone();
             let typing_focus = focus.clone();
             let (input_guard, result) = run_cancellation_safe_input(input_guard, async move {
-                run_wtype_type_text_or_fallback(Path::new("wtype"), &text, mode, secret, || {
-                    run_ydotool_type_text(&text, typing_focus.as_ref())
-                })
-                .await
+                crate::takeover::check().map_err(|refusal| refusal.to_string())?;
+                // A final newline goes as the Return key: see `run_wtype_key`.
+                let body = text
+                    .strip_suffix('\n')
+                    .filter(|body| !body.is_empty() && wtype_available());
+                let typed = body.unwrap_or(&text);
+                let result = run_wtype_type_text_or_fallback(
+                    Path::new("wtype"),
+                    typed,
+                    mode,
+                    secret,
+                    || run_ydotool_type_text(&text, typing_focus.as_ref()),
+                )
+                .await?;
+                if body.is_some() && result.backend == KeyboardCommandBackend::Wtype {
+                    run_wtype_key(&["-k".to_string(), "Return".to_string()])
+                        .await
+                        .map_err(|error| {
+                            format!("The text was typed, but not its final newline: {error}")
+                        })?;
+                }
+                Ok(result)
             })
             .await;
             let _input_guard = input_guard;
@@ -14736,7 +14754,7 @@ fn unsafe_pointer_fallback(action: &str, received: Option<serde_json::Value>) ->
         ok: false,
         implemented: true,
         action: action.to_string(),
-        message: "Coordinate input was not sent: ydotool cannot position the pointer accurately on Wayland. Enable the uinput absolute pointer with working screenshot capture, or use COMPUTER_USE_LINUX_FORCE_PORTAL_POINTER=1 with an approved desktop portal session. Remove COMPUTER_USE_LINUX_FORCE_YDOTOOL_POINTER if set.".to_string(),
+        message: "Coordinate input was not sent: ydotool cannot position the pointer accurately on Wayland. Enable the absolute pointer with working screenshot capture, or use COMPUTER_USE_LINUX_FORCE_PORTAL_POINTER=1 with an approved desktop portal session. Remove COMPUTER_USE_LINUX_FORCE_YDOTOOL_POINTER if set.".to_string(),
         received,
     }
 }
@@ -14829,7 +14847,7 @@ fn kwin_abs_pointer_not_sent(
         implemented: true,
         action: "click".to_string(),
         message: format!(
-            "click was not sent: KWin mapped element_index {element_index}, but the uinput absolute pointer could not be used: {}. No pointer event was emitted.{}",
+            "click was not sent: KWin mapped element_index {element_index}, but the absolute pointer could not be used: {}. No pointer event was emitted.{}",
             failure.detail,
             failure.retry_note(
                 &format!("A retry of element_index {element_index}"),
@@ -14852,10 +14870,9 @@ fn abs_pointer_result(
                 implemented: true,
                 action: action.to_string(),
                 message: if action == "scroll" {
-                    "Pointer positioned and wheel sent through the uinput absolute pointer."
-                        .to_string()
+                    "Pointer positioned and wheel sent through the absolute pointer.".to_string()
                 } else {
-                    "Action sent through the uinput absolute pointer.".to_string()
+                    "Action sent through the absolute pointer.".to_string()
                 },
                 received,
             },
@@ -15185,7 +15202,7 @@ fn abs_pointer_clamp_note(
 ) -> Option<String> {
     (landing.requested != landing.emitted).then(|| {
         format!(
-            "Requested {name} {},{} was clamped to {},{} by the uinput absolute pointer.",
+            "Requested {name} {},{} was clamped to {},{} by the absolute pointer.",
             landing.requested.0, landing.requested.1, landing.emitted.0, landing.emitted.1
         )
     })
@@ -15271,6 +15288,7 @@ where
     };
     let mut sent = 0;
     loop {
+        crate::takeover::check().map_err(|refusal| refusal.to_string())?;
         recheck_focus_while_typing(focus, sent, chars.len()).await?;
         let end = chars.len().min(sent + size);
         let typed = type_chunk(chars[sent..end].iter().collect()).await;
@@ -15680,6 +15698,12 @@ where
 }
 
 async fn run_ydotool(args: &[String]) -> std::result::Result<Output, String> {
+    // A release always goes out, so no button stays down.
+    if args.last().map(String::as_str) != Some("0x80") {
+        crate::takeover::check().map_err(|refusal| refusal.to_string())?;
+    }
+    let _own =
+        (args.first().map(String::as_str) == Some("mousemove")).then(crate::takeover::own_move);
     let support = ydotool::ensure_supported_async().await?;
     let socket = ydotool::socket_path_for_command()?;
     let mut command = TokioCommand::new(&support.executable);
@@ -16074,6 +16098,14 @@ async fn run_xdotool_with_timeout(
     args: &[String],
     command_timeout: Duration,
 ) -> XdotoolAttempt {
+    let action = args.first().map(String::as_str);
+    // A release always goes out, so no button stays down.
+    if action != Some("mouseup") {
+        if let Err(refusal) = crate::takeover::check() {
+            return XdotoolAttempt::Finished(Err(refusal.to_string()));
+        }
+    }
+    let _own = (action == Some("mousemove")).then(crate::takeover::own_move);
     let mut command = TokioCommand::new(program);
     command.args(args);
     command.stdout(Stdio::piped());
@@ -16495,11 +16527,17 @@ fn wtype_modifier_keysym(key: &str) -> Option<&'static str> {
 const WTYPE_KEY_SETTLE_MS: u64 = 50;
 
 async fn run_wtype_key(args: &[String]) -> std::result::Result<(), String> {
+    crate::takeover::check().map_err(|refusal| refusal.to_string())?;
     crate::agent_seat::release_before_seat_unaware_input().await;
     let mut command = TokioCommand::new("wtype");
+    // wtype sends a keymap of just the keys it is given, and GTK 3 does not
+    // see the last key of a keymap when it looks up shortcuts: Return and
+    // Ctrl+A alone do nothing there. Releasing one more key, which was never
+    // down, takes that last place.
     command
         .args(["-s", &WTYPE_KEY_SETTLE_MS.to_string()])
-        .args(args);
+        .args(args)
+        .args(["-p", "VoidSymbol"]);
     let output =
         crate::command_runner::output_with_timeout(command, "run wtype", INPUT_COMMAND_TIMEOUT)
             .await
@@ -17813,7 +17851,7 @@ case "$*" in *"-- 5001 1301"*) echo "xdotool: test failure" >&2; exit 1 ;; esac
                     .unwrap_err();
                 assert_eq!(
                     output.message,
-                    "click was not sent: KWin mapped element_index 4, but the uinput absolute pointer could not be used: cached absolute-pointer geometry was stale for the 1920x1080 raw capture and the device could not be recreated: unit tests do not create real uinput devices. No pointer event was emitted. The stale device was removed. A retry of element_index 4 sizes a new device to a fresh screenshot; if that fails, it is not sent, since ydotool cannot position the pointer accurately on Wayland."
+                    "click was not sent: KWin mapped element_index 4, but the absolute pointer could not be used: cached absolute-pointer geometry was stale for the 1920x1080 raw capture and the device could not be recreated: unit tests do not create real uinput devices. No pointer event was emitted. The stale device was removed. A retry of element_index 4 sizes a new device to a fresh screenshot; if that fails, it is not sent, since ydotool cannot position the pointer accurately on Wayland."
                 );
                 assert!(backend.abs_pointer.lock().unwrap().is_none());
 
@@ -17862,7 +17900,7 @@ case "$*" in *"-- 5001 1301"*) echo "xdotool: test failure" >&2; exit 1 ;; esac
                     assert!(result.ok, "{direction}: {}", result.message);
                     assert_eq!(
                         result.message,
-                        "Pointer positioned and wheel sent through the uinput absolute pointer."
+                        "Pointer positioned and wheel sent through the absolute pointer."
                     );
                 }
                 // The move comes first, then the wheel, from one device.
@@ -18045,7 +18083,7 @@ case "$*" in *"-- 5001 1301"*) echo "xdotool: test failure" >&2; exit 1 ;; esac
                 assert!(result.ok, "{}", result.message);
                 let off_capture = if uinput {
                     // The device clamps the point into the gap.
-                    "Requested coordinate 5000,1300 was clamped to 4479,1300 by the uinput absolute pointer. WARNING: coordinate 4479,1300 is on no monitor of the captured desktop (4480x1440); the input landed at a monitor edge or on no visible pixel."
+                    "Requested coordinate 5000,1300 was clamped to 4479,1300 by the absolute pointer. WARNING: coordinate 4479,1300 is on no monitor of the captured desktop (4480x1440); the input landed at a monitor edge or on no visible pixel."
                 } else {
                     // The X server clamps the point into the gap.
                     "WARNING: coordinate 5000,1300 is outside the captured desktop (4480x1440); the X server keeps the pointer on the screen, but the nearest point there, 4479,1300, is on no monitor, so the input landed at a monitor edge or on no visible pixel."
@@ -18108,7 +18146,7 @@ case "$*" in *"-- 5001 1301"*) echo "xdotool: test failure" >&2; exit 1 ;; esac
                     .0;
                 assert!(result.ok, "{}", result.message);
                 let start = if uinput {
-                    "Requested start coordinate 5000,500 was clamped to 4479,500 by the uinput absolute pointer."
+                    "Requested start coordinate 5000,500 was clamped to 4479,500 by the absolute pointer."
                 } else {
                     "WARNING: start coordinate 5000,500 is outside the captured desktop (4480x1440); the X server keeps the pointer on the screen, so the input landed at an edge instead."
                 };
@@ -18125,7 +18163,7 @@ case "$*" in *"-- 5001 1301"*) echo "xdotool: test failure" >&2; exit 1 ;; esac
                     .0;
                 assert!(result.ok, "{}", result.message);
                 let end = if uinput {
-                    "Requested end coordinate 5000,1300 was clamped to 4479,1300 by the uinput absolute pointer. WARNING: end coordinate 4479,1300 is on no monitor of the captured desktop (4480x1440); the input landed at a monitor edge or on no visible pixel."
+                    "Requested end coordinate 5000,1300 was clamped to 4479,1300 by the absolute pointer. WARNING: end coordinate 4479,1300 is on no monitor of the captured desktop (4480x1440); the input landed at a monitor edge or on no visible pixel."
                 } else {
                     "WARNING: end coordinate 5000,1300 is outside the captured desktop (4480x1440); the X server keeps the pointer on the screen, but the nearest point there, 4479,1300, is on no monitor, so the input landed at a monitor edge or on no visible pixel."
                 };
@@ -19787,7 +19825,7 @@ esac
                 }
             ),
             Some(
-                "Requested coordinate 1920,1080 was clamped to 1919,1079 by the uinput absolute pointer."
+                "Requested coordinate 1920,1080 was clamped to 1919,1079 by the absolute pointer."
                     .to_string()
             )
         );
@@ -21644,7 +21682,7 @@ esac
         // not name it again (#396).
         assert!(
             uinput.message.starts_with(
-                "Action sent through the uinput absolute pointer. Requested coordinate 3840,2160 was clamped to 3839,2159 by the uinput absolute pointer. KWin element coordinate mapping: capture 3840,2160;"
+                "Action sent through the absolute pointer. Requested coordinate 3840,2160 was clamped to 3839,2159 by the absolute pointer. KWin element coordinate mapping: capture 3840,2160;"
             ),
             "{}",
             uinput.message
@@ -21709,7 +21747,7 @@ esac
         assert!(!output.ok);
         assert_eq!(
             output.message,
-            "click was not sent: KWin mapped element_index 2, but the uinput absolute pointer could not be used: cached absolute-pointer geometry was stale for the 3840x2160 raw capture and the device could not be recreated: uinput unavailable. No pointer event was emitted. The stale device was removed. A retry of element_index 2 sizes a new device to a fresh screenshot; if that fails, it goes through the remote desktop portal."
+            "click was not sent: KWin mapped element_index 2, but the absolute pointer could not be used: cached absolute-pointer geometry was stale for the 3840x2160 raw capture and the device could not be recreated: uinput unavailable. No pointer event was emitted. The stale device was removed. A retry of element_index 2 sizes a new device to a fresh screenshot; if that fails, it goes through the remote desktop portal."
         );
 
         // A poisoned lock dropped no device, so there is no retry to name.

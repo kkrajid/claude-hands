@@ -623,6 +623,27 @@ async fn visible_workspace_ids() -> Option<Vec<i64>> {
     Some(ids)
 }
 
+/// Where the pointer is, in layout coordinates.
+pub(crate) async fn pointer_position() -> Result<(i32, i32)> {
+    let output = hyprctl_output_async(&["cursorpos"]).await?;
+    parse_cursor_position(&String::from_utf8_lossy(&output.stdout))
+}
+
+fn parse_cursor_position(text: &str) -> Result<(i32, i32)> {
+    let (x, y) = text
+        .trim()
+        .split_once(',')
+        .context("unexpected hyprctl cursorpos output")?;
+    Ok((x.trim().parse()?, y.trim().parse()?))
+}
+
+#[cfg(test)]
+#[test]
+fn reads_the_cursor_position() {
+    assert_eq!(parse_cursor_position("1280, -40\n").unwrap(), (1280, -40));
+    assert!(parse_cursor_position("unknown request").is_err());
+}
+
 /// Raw `hyprctl devices -j` output, used to check the active keymap.
 pub async fn devices_json() -> Result<Vec<u8>> {
     let output = hyprctl_output_async(&["devices", "-j"])

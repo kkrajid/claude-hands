@@ -201,6 +201,32 @@ async fn call_kwin_activate_script(uuid: &str) -> Result<()> {
     }
 }
 
+/// Where the pointer is, in logical desktop coordinates.
+pub(crate) async fn pointer_position() -> Result<(i32, i32)> {
+    #[derive(Deserialize)]
+    struct Position {
+        x: f64,
+        y: f64,
+    }
+    let json = call_kwin_script(KwinCallbackKind::Result, |service, path, plugin| {
+        let script = kwin_pointer_script_source(service, path, plugin)?;
+        write_kwin_script_file(plugin, &script)
+    })
+    .await?;
+    let at: Position = serde_json::from_str(&json).context("KWin did not tell the pointer")?;
+    Ok((at.x.round() as i32, at.y.round() as i32))
+}
+
+fn kwin_pointer_script_source(service: &str, path: &str, plugin: &str) -> Result<String> {
+    Ok(format!(
+        "callDBus({}, {}, {}, \"ReceiveResult\", JSON.stringify({{backend: \"kwin\", pluginName: {}, x: workspace.cursorPos.x, y: workspace.cursorPos.y}}));\n",
+        serde_json::to_string(service)?,
+        serde_json::to_string(path)?,
+        serde_json::to_string(KWIN_CALLBACK_INTERFACE)?,
+        serde_json::to_string(plugin)?,
+    ))
+}
+
 async fn call_kwin_window_script() -> Result<String> {
     call_kwin_script(KwinCallbackKind::Windows, write_kwin_window_script).await
 }
