@@ -5,7 +5,7 @@ Changes to Claude hands. The history of the project it is built on is in
 
 ## Unreleased
 
-- Claude is told to read text before taking pictures, to take fewer and smaller ones, and to group more steps.
+- Claude is told which way to work in every app (text, waking the app, keyboard, then pictures), to group more steps, and to wait for the screen only after something that loads.
 
 ## 1.0.2 - 2026-12-26
 

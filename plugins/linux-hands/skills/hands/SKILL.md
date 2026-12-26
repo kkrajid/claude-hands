@@ -57,18 +57,23 @@ Do not click through a menu to open an app or a site. If the app is already open
 1. `get_app_state` for that one window with `interactive_only=true`, `tree_detail="minimal"`, `include_screenshot=false`. Add the screenshot only when the tree lacks what you need.
 2. Put every step you can already foresee in one `run_batch`: clicks by `element_index`, then typing, then keys. End it with one `get_app_state` or `watch_screen` to check the result.
 3. Click by `element_index`, not coordinates. Element clicks do not depend on where the app says the button is, and some GTK 4 apps report places several pixels off. For right-clicks and drags in those apps take the point from a screenshot. `drag` ignores the window and takes only full-screen capture pixels (`list_windows` bounds times the capture scale, plus the point in the window), so a window-relative point would grab something else.
-4. Between steps of a `run_batch`, wait with `{"wait_still_ms": 5000}`, never with `sleep_ms`: it goes on the moment the screen is still again, and 5000 is only the longest wait. At the end, after anything that takes time (a page, an app start, a render), use `watch_screen` instead of a `screenshot`. It watches the screen, returns as soon as it is still again, and shows what changed and where. "nothing_changed" can mean that the change was over before watching began: look at the picture. Use `until="duration"` to follow a video or an animation.
+4. After a step of a `run_batch` that loads something, wait with `{"wait_still_ms": 5000}`, never with `sleep_ms`: it goes on the moment the screen is still again, and 5000 is only the longest wait. At the end, after anything that takes time (a page, an app start, a render), use `watch_screen` instead of a `screenshot`. It watches the screen, returns as soon as it is still again, and shows what changed and where. "nothing_changed" can mean that the change was over before watching began: look at the picture. Use `until="duration"` to follow a video or an animation.
 5. A new page, dialog or tab makes old indices stale. Read the state again.
 
-## Look less, finish sooner
+## Works in every app, and fast
 
-Most of the waiting is between calls, not in sending a picture. So make fewer calls and look only when the answer changes what you do next.
+Take the first way that works in the app, and stay with it:
 
-- Read text first: `get_app_state` without a screenshot is faster and more exact than a picture, and `list_windows` is enough to see that a window opened or closed.
-- Take a picture only when the app has no readable tree (Blender, games, drawings) or when how it looks is the question. Target the window and use `scale` 0.5; use full size only for small text or buttons you could not make out.
-- One picture at the end of a `run_batch`, not one after each step. Add one in the middle only before a step that depends on it.
-- When a sequence has worked once, send the next one like it (the next object, the next row) as a single batch.
-- Check numbers after typing them where they matter, for example in Blender with `get_scene_info`. Digits can arrive out of order.
+1. **Text.** `get_app_state` without a screenshot gives the buttons and fields by name: the most exact way. `list_windows` alone shows that a window opened or closed.
+2. **Text after waking the app.** Chrome, Electron and similar apps may show only an empty frame. Call `get_app_state` once with `wake_page=true`.
+3. **Keyboard.** When there is still no text, use the shortcuts and search boxes of the app. They do not depend on where a button is.
+4. **Picture.** For the rest (Blender, games, drawings) take a screenshot of the window with `scale` 0.5 and click by coordinates with `relative=true`. Use full size only for something too small to read.
+
+Most of the waiting is between calls and in the waits themselves, so:
+
+- Put all the steps you can foresee in one `run_batch`, with one check at the end. When a sequence has worked once, send the next one like it as a single batch.
+- `wait_still_ms` costs more than a second when nothing changes any more, which is usual after a click that acts at once. Use it only after something that loads: a page, an app start, a render. Between quick clicks and keys, `delay_ms` 250 is enough.
+- Check typed numbers where they matter, for example in Blender with `get_scene_info`.
 
 ## Notes and saved tasks
 
